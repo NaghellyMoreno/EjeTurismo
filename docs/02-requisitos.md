@@ -1,6 +1,6 @@
 # Requisitos: Eje Turismo
 
-Fuentes: `docs/00-contexto-producto.md` (versión 1), `docs/01-brief.md` y el registro de decisiones congeladas (D-001 a D-058). Las preguntas "P<n>" remiten a la tabla de preguntas del brief; las decisiones "D-0XX", al registro.
+Fuentes: `docs/00-contexto-producto.md` (versión 1), `docs/01-brief.md`, `docs/05-aviso-privacidad.md` (versión "2026-11-v4") y el registro de decisiones congeladas (D-001 a D-058, D-206 y, para la ampliación del visitante, D-208 a D-229). Las preguntas "P<n>" remiten a la tabla de preguntas del brief; las decisiones "D-0XX", al registro.
 
 Actualización 2026-11-14 (ronda 3): se aplicaron D-002 a D-016 donde faltaban y D-029 a D-032 (efectos de la revocación del prestador, recortes, límite de fotos y "administrador principal"). HU-013, HU-022, HU-023 y HU-029 quedan fuera de esta entrega (D-030).
 
@@ -10,9 +10,13 @@ Actualización 2026-11-14 (iteración 2 del informe de preparación): se aplican
 
 Actualización 2026-11-14 (iteración 3 del informe de preparación): se aplican D-052 (tipo de experiencia gastronómica "Sabores de Caldas"; HU-011), D-054 (el duplicado del registro compara tipo y número de documento; HU-002, criterio 3), D-055 (normalización del número, nombres visibles de las siglas, sigla en minúsculas y máximo técnico de 4096 caracteres; HU-002, criterio 4), D-056 (aviso, apartado 2, con el tipo de documento; HU-001), D-057 (texto del aviso 2.5 aprobado; HU-030, criterio 8) y D-058 (F017 depende de F018; prioridades F018 = 6 y F017 = 7). D-053 no exige cambios en estos documentos.
 
+Actualización 2026-11-25 (ampliación del visitante): se aplican D-208 a D-217. Se agregan HU-031 a HU-042 (aviso "2026-11-v4", rutas viajeras, recomendaciones, coordenadas, mapa, "Cerca de mí" y bitácora viajera) y las funcionalidades F039 a F054, con la prioridad de D-217 (13 a 20, después de las existentes). La fecha de entrega pasa al 1 de diciembre de 2026 (D-208, sustituye a D-026). La cuota de fotos de fichas pasa a 600 MB y la bitácora tiene 300 MB (D-216, sustituye a D-042 en la cuota; RNF-024 actualizado). No se reviven F019, F025 ni F026 (D-209). El reparto de 12 historias entre los 8 temas de D-217 es Inferido (ver "Reparto de la ampliación").
+
+Actualización 2026-11-25 (ampliación del visitante, segunda pasada): se aplican D-218 a D-229. `docs/05-aviso-privacidad.md` pasa a la versión "2026-11-v4" con los textos que entregó y aprobó la usuaria (D-229). Se cierran: textos del aviso (A1, D-229), canal (A2, D-218), marcador del mapa (A3, D-219), reparto y prioridades (A4, D-225), datos de la ruta viajera (A5, D-222), eliminar rutas (A6, D-226), 31 de enero de 2027 (A7, D-220), "Cerca de mí" sin centrar el mapa (A8, D-221), OpenStreetMap en el aviso (A9, D-223), reglas sin cifra (A10, D-227), recorte (A11, D-228) y pestaña Cuenta (A12, D-224). La bitácora guarda los lugares que la persona marca como conocidos (aviso, apartado 2). Quedan Pendiente: qué fecha guarda la bitácora, los textos de confirmación de la revocación por rol, la declaración al subir fotos con otras personas, las rutas que queden con menos de 2 paradas tras el 31 de enero de 2027 (contradicción C7 del brief) y la verificación del reparto del aviso en mensajes del bot.
+
 Marcas: **Confirmado** sale del contexto o de una decisión congelada; **Inferido** requiere aprobación de la usuaria; **Pendiente** falta información. Cuando una historia mezcla estados, cada criterio lleva su marca.
 
-Canal (Confirmado, D-002): el bot lleva privacidad, registro, exploración, solicitudes y aprobaciones; la Mini App lleva los formularios largos de fichas. El catálogo con fotos de la Mini App para el visitante queda fuera de esta entrega (D-030).
+Canal (Confirmado, D-002): el bot lleva privacidad, registro, exploración, solicitudes y aprobaciones; la Mini App lleva los formularios largos de fichas. El catálogo con fotos de la Mini App para el visitante queda fuera de esta entrega (D-030). En la ampliación, el bot lleva consultar rutas viajeras, ver recomendaciones y agregar lugares a la bitácora, y la Mini App los formularios, el mapa, "Cerca de mí" y la bitácora con fotos (Confirmado, D-218).
 
 Textos al usuario: el administrador fijado en la configuración de la publicación se llama "administrador principal" (Confirmado, D-032).
 
@@ -27,7 +31,7 @@ Textos al usuario: el administrador fijado en la configuración de la publicaci�
   1. Dado un usuario que abre el bot por primera vez, cuando inicia la conversación, entonces el bot muestra el aviso de privacidad con un botón para aceptarlo, antes de pedir o guardar cualquier dato personal. (Confirmado)
   2. Dado un usuario que acepta, cuando vuelve a abrir el bot, entonces no se le muestra el aviso de nuevo y queda registrada la fecha y hora de aceptación (America/Bogota). (Confirmado: aceptación, sección 3.15; registro de fecha, sección 3.12)
   3. Dado un usuario que no acepta, cuando intenta continuar, entonces el bot no guarda ningún dato y le explica que debe aceptar el aviso para seguir. (Confirmado, D-008)
-  4. El texto del aviso es el de `docs/05-aviso-privacidad.md`, aprobado por la usuaria, en la versión "2026-11-v3", vigente desde la fecha de publicación en producción; la constancia de aceptación registra esa versión. El apartado 2 menciona "tu tipo y número de documento de identidad" y el apartado 2.5 tiene el texto aprobado. (Confirmado, D-034, D-050, D-056, D-057)
+  4. El texto del aviso es el de `docs/05-aviso-privacidad.md`, aprobado por la usuaria, en su versión vigente, desde la fecha de publicación en producción; la constancia de aceptación registra esa versión. El apartado 2 menciona "tu tipo y número de documento de identidad" y el apartado 2.5 tiene el texto aprobado. La versión fue "2026-11-v3" en la entrega original (D-050) y desde la ampliación es "2026-11-v4" (D-215, D-229; HU-031). (Confirmado, D-034, D-050, D-056, D-057, D-229)
   5. Dado un usuario que aceptó una versión anterior del aviso, cuando se publica una versión nueva y vuelve a abrir el bot o la Mini App, entonces se le muestra el aviso nuevo y debe aceptarlo de nuevo antes de seguir. (Confirmado, D-025)
   6. Dado un usuario que entra por primera vez por la Mini App, cuando se carga, entonces ve el mismo aviso y la misma declaración que en el bot antes de cualquier otro paso. (Confirmado, D-025)
   7. Las consultas y correcciones de datos personales se atienden solo por correo electrónico y teléfono; el bot y la Mini App no ofrecen opción para consultarlos o corregirlos. (Confirmado, D-025)
@@ -209,7 +213,7 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
   3. Dado una ficha que se enviará a aprobación con 10 fotografías, cuando se intenta agregar otra, entonces se rechaza con un mensaje claro. (Confirmado, D-031)
   4. Dado una ficha cuyas fotografías suman 2 GB, cuando se intenta agregar una que supera ese total, entonces se rechaza con un mensaje claro. (Confirmado, D-031; se verifica con la prueba de integración de límites, porque con 10 fotos de 5 MB una ficha llega como máximo a 50 MB)
   5. Los mismos límites aplican a las fichas de atractivos del administrador, que no pasan por aprobación. (Inferido)
-  6. Dado una fotografía de más de 5 MB, o una que haría superar la cuota global de 900 MB del almacén de fotos, cuando se sube, entonces se rechaza con un mensaje claro. (Confirmado, D-042)
+  6. Dado una fotografía de más de 5 MB, o una que haría superar la cuota global de 900 MB del almacén de fotos, cuando se sube, entonces se rechaza con un mensaje claro. (Confirmado, D-042) Nota 2026-11-25: D-216 sustituye la cuota de 900 MB por 600 MB para fotos de fichas y 300 MB para la bitácora; el cambio se verifica en F052 (HU-041, criterio 6).
   7. Dado una foto de una ficha propia, cuando el usuario elige quitarla, entonces el sistema pide confirmación y, al confirmar, la foto deja de estar asociada a la ficha. (Confirmado: confirmación, sección 3.12)
 - **Estado:** Confirmado (criterio 5 Inferido)
 
@@ -325,10 +329,10 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
 - **Estado:** Fuera de esta entrega (D-030); no se crea su funcionalidad
 
 ### HU-030: Revocar mi autorización
-- **Historia:** Como usuario de Telegram (visitante, prestador o administrador), quiero revocar la autorización que di para el tratamiento de mis datos desde el inicio del bot o de la Mini App, para retirar mi consentimiento y que se eliminen mis datos.
-- **Fuente:** sección 3.15; D-018, D-019, D-020, D-021, D-023, D-029, D-032
+- **Historia:** Como usuario de Telegram (visitante, prestador o administrador), quiero revocar la autorización que di para el tratamiento de mis datos desde el inicio del bot o desde la pestaña Cuenta de la Mini App, para retirar mi consentimiento y que se eliminen mis datos.
+- **Fuente:** sección 3.15; D-018, D-019, D-020, D-021, D-023, D-029, D-032; lugar en la Mini App, D-206, D-224 (textos actualizados por D-236)
 - **Criterios de aceptación:**
-  1. Dado un usuario que aceptó el aviso, cuando abre el inicio del bot o la pantalla inicial de la Mini App, entonces ve la opción "Revocar mi autorización" y, junto a ella, la frase "El número de identidad se usa solo para verificar tu identidad y atender tu solicitud de registro como prestador". (Confirmado, D-018, D-023)
+  1. Dado un usuario que aceptó el aviso, cuando abre el inicio del bot o la pestaña Cuenta de la Mini App, entonces ve la opción "Revocar mi autorización" y, junto a ella, la frase "El número de identidad se usa solo para verificar tu identidad y atender tu solicitud de registro como prestador". (Confirmado, D-018, D-023; en la Mini App la opción está en la pestaña Cuenta, D-206, y así lo dice el aviso "2026-11-v4", D-224, D-229)
   2. Dado que el usuario elige la opción, cuando el sistema pide confirmación y el usuario cancela, entonces no cambia nada. (Confirmado, sección 3.12)
   3. Dado que el usuario confirma, entonces se borra de inmediato la vinculación de su chat de Telegram y solo se conserva, sin número de identidad, la prueba de que autorizó y revocó (fecha y hora en America/Bogota, canal y versión del aviso). (Confirmado: borrador del aviso, D-008; plazo, D-021)
   4. Dado un usuario que revocó, cuando vuelve a abrir el bot o la Mini App, entonces se le muestra de nuevo el aviso y debe aceptarlo para seguir; no se pide ni se envía ningún código. (Confirmado, D-018)
@@ -338,6 +342,205 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
   8. Dado un prestador que revoca, entonces las solicitudes que recibieron sus negocios se borran y cada visitante que las envió recibe por el bot el aviso del apartado 2.5 de `docs/05-aviso-privacidad.md`: "Una solicitud que enviaste ya no está disponible porque el prestador que la recibió retiró su autorización." (Confirmado: regla, D-029; redacción encargada al product-manager, D-049; texto aprobado, D-057)
   9. Dado un administrador que revoca, entonces pierde el rol de administrador. Si es el administrador principal o el único administrador, el sistema no le permite revocar y le explica el motivo, nombrándolo "administrador principal" cuando corresponde. (Confirmado, D-020, D-032)
 - **Estado:** Confirmado
+
+## Ampliación del visitante (HU-031 a HU-042)
+
+Fuente: D-208 a D-229 y `docs/05-aviso-privacidad.md`, versión "2026-11-v4" (D-229). El contexto (`docs/00-contexto-producto.md`) da el marco: georreferenciación y mapas (sección 3.7), exploración por Telegram (sección 3.9), Mini App para una interfaz visual más amplia (sección 3.10; el contexto ya marca como Inferido "catálogo con fotos y mapa" en la Mini App), datos personales (sección 3.15) y backend (secciones 3.11, 3.16). Las contradicciones C1 a C7 y las preguntas A1 a A17 que se citan abajo están en `docs/01-brief.md`; C1 a C6 y A1 a A12 están resueltas por D-218 a D-229; A13 a A17 y C7, por D-231 a D-235.
+
+### Reparto de la ampliación (Confirmado, D-225)
+D-217 da 8 temas en orden para 12 historias. Reparto aprobado (D-225):
+
+| Orden D-217 | Tema | Historias | Prioridad en `feature_list.json` |
+| --- | --- | --- | --- |
+| 1 | Aviso "2026-11-v4" | HU-031 | 13 |
+| 2 | Rutas viajeras | HU-032 (el administrador la arma), HU-033 (el visitante la consulta) | 14 |
+| 3 | Recomendaciones | HU-034 (el prestador recomienda), HU-035 (el visitante las ve) | 15 |
+| 4 | Coordenadas | HU-036 | 16 |
+| 5 | Mapa | HU-037 | 17 |
+| 6 | Cerca de mí | HU-038 | 18 |
+| 7 | Bitácora de lugares | HU-039 (agregar), HU-040 (consultar y quitar) | 19 |
+| 8 | Bitácora de fotos | HU-041 (fotos privadas y cuotas), HU-042 (borrado al revocar y al 31 de enero de 2027) | 20 |
+
+HU-042 va con las fotos porque el borrado cubre lugares y fotos y solo se puede probar completo cuando existen ambos (Confirmado con el reparto, D-225).
+
+Recorte si no alcanza el tiempo hasta el 1 de diciembre de 2026: primero la bitácora (F049 a F054) y después "Cerca de mí" (F048). (Confirmado, D-228)
+
+### Canal de la ampliación (Confirmado, D-218)
+- Bot (complementa D-002): consultar rutas viajeras, ver recomendaciones en el detalle de la ficha y agregar lugares a la bitácora. (Confirmado, D-218)
+- Mini App: los formularios (rutas viajeras del administrador y recomendaciones y coordenadas en el formulario de ficha), el mapa, "Cerca de mí" y la bitácora con fotos. (Confirmado, D-218)
+- El mapa y la bitácora en la Mini App no son el catálogo del visitante recortado por D-030 (F026 no se revive, D-209, D-218): el marcador del mapa no abre el detalle de la ficha (D-219), y ni el mapa ni la bitácora listan o filtran fichas por municipio y categoría. (Confirmado, D-218, D-219; ausencia de filtros, Inferido)
+
+### Privacidad
+
+### HU-031: Aceptar el aviso de privacidad versión "2026-11-v4"
+- **Historia:** Como usuario de Telegram (visitante, prestador o administrador), quiero leer y aceptar la nueva versión del aviso, que explica la bitácora, la ubicación y la revocación, para saber cómo se tratan esos datos antes de usarlos.
+- **Fuente:** sección 3.15; D-025, D-039, D-215, D-223, D-224, D-229; `docs/05-aviso-privacidad.md`, versión "2026-11-v4"
+- **Criterios de aceptación:**
+  1. Dado un usuario que aceptó la versión "2026-11-v3", cuando se publica la versión "2026-11-v4" y abre el bot o la Mini App, entonces se le muestra el aviso nuevo y debe aceptarlo antes de cualquier otro paso; la constancia de aceptación registra fecha y hora, canal y versión "2026-11-v4". (Confirmado, D-025, D-215; constancia, HU-001)
+  2. Dado un usuario que no ha aceptado la versión "2026-11-v4", cuando intenta usar el bot o la Mini App, incluidos el mapa, "Cerca de mí" y la bitácora, entonces no puede seguir y no se guarda ningún dato nuevo. (Confirmado, D-008, D-039)
+  3. Dado un usuario que entra por primera vez por la Mini App, cuando se carga, entonces ve el mismo aviso "2026-11-v4" y la misma declaración que en el bot. (Confirmado, D-025)
+  4. El texto mostrado es el de `docs/05-aviso-privacidad.md`, versión "2026-11-v4", sin cambios de redacción: frente a la v3 cambian el encabezado y los apartados 2 (bitácora viajera y "Cerca de mí"), 3 (finalidad de la bitácora), 4 (quién ve la bitácora), 5 (Vercel Blob con las fotos de la bitácora y párrafo de OpenStreetMap), 9 (pestaña Cuenta y borrado de la bitácora al revocar) y 12 (fotos con otras personas); los demás apartados quedan igual. (Confirmado, D-215, D-223, D-224, D-229)
+  5. La declaración del apartado 2.1 cita la versión "2026-11-v4". (Confirmado, D-229)
+  6. El reparto del aviso en 3 mensajes del bot (D-066, D-072, D-143) se mantiene si cada mensaje queda dentro del límite de 4096 caracteres de Telegram. Estimación del product-manager: el mensaje 2 (apartados 5 a 9) es el que más crece y queda cerca de 3900 caracteres. (Regla, Confirmado, D-066, D-072; estimación, Inferido.) Se verifica en el contrato de F039; si algún mensaje no cabe, la usuaria aprueba el nuevo reparto. (Confirmado, D-235, resuelve A17)
+  7. La opción "Revocar mi autorización" que nombra el aviso está en el inicio del bot y en la pestaña Cuenta de la Mini App. (Confirmado, D-206, D-224)
+- **Estado:** Confirmado (criterio 6: la verificación se hace en el contrato de F039, D-235)
+
+### Rutas viajeras
+
+### HU-032: Armar una ruta viajera
+- **Historia:** Como administrador, quiero armar una ruta viajera con paradas en orden, para proponer al visitante un itinerario por la región.
+- **Fuente:** secciones 2.3, 3.5, 3.12; D-211, D-218, D-220, D-222, D-226
+- **Criterios de aceptación:**
+  1. Dado un administrador, cuando crea en la Mini App una ruta viajera con nombre, descripción, municipio opcional y paradas en orden, y confirma, entonces la ruta queda guardada y visible al visitante sin flujo de validación. (Arma el administrador y paradas en orden, Confirmado, D-211; canal Mini App, Confirmado, D-218; nombre, descripción y municipio no obligatorio, Confirmado, D-222; publicación sin validación, Inferido por analogía con D-005)
+  2. Cada parada es una ficha publicada de la plataforma (atractivo, establecimiento o experiencia); no se escriben paradas libres. Dado un identificador de ficha no publicada o inexistente, cuando se envía al backend como parada, entonces se rechaza. (Paradas que son fichas, Inferido con apoyo en D-220, que habla de "paradas que sean fichas de prestadores"; "publicada", Inferido)
+  3. Dado una ruta existente, cuando el administrador agrega, quita o cambia el orden de las paradas o edita sus datos y confirma, entonces el visitante ve el cambio. (Orden, Confirmado, D-211; edición, Inferido)
+  4. Dado un formulario con un campo obligatorio vacío o inválido, cuando se intenta guardar, entonces el sistema indica qué falla y no guarda; si se cancela antes de confirmar, no se guarda nada. (Confirmado, sección 3.12)
+  5. Dado una ruta con el mismo nombre que otra existente, cuando se intenta crear, entonces se rechaza como duplicado. (Regla de duplicados, Confirmado, sección 3.12; criterio "mismo nombre", Inferido)
+  6. La misma ficha no aparece dos veces en una ruta. (Inferido, sección 3.12)
+  7. La creación y cada edición quedan registradas con fecha y administrador responsable. (Confirmado, sección 3.12)
+  8. Dado un prestador, un visitante o una petición sin sesión, cuando intenta crear o editar una ruta, incluso directamente en el backend, entonces se rechaza. (Confirmado, D-211, secciones 3.11 y 3.16)
+  9. Dado un nombre de más de 100 caracteres, una descripción de más de 1500, menos de 2 paradas o más de 10, cuando se intenta guardar, entonces el sistema indica el error y no guarda, también si la petición llega directamente al backend. (Confirmado, D-222; backend, sección 3.11) Si se indica municipio, debe ser uno de los municipios registrados. (Inferido, sección 3.12)
+  10. No hay opción para eliminar una ruta viajera en esta entrega; el administrador puede editarla. (Confirmado, D-226)
+  11. El 31 de enero de 2027 la ruta se conserva y se le quitan las paradas que sean fichas de prestadores; las paradas que son atractivos se conservan. (Confirmado, D-220) Una ruta que queda con menos de 2 paradas se conserva visible con las que le queden; el mínimo de 2 paradas de D-222 se exige solo al guardar. (Confirmado, D-234; cierra C7 y A16)
+- **Estado:** Confirmado (criterios 2, 3, 5 y 6 parcialmente Inferido)
+
+### HU-033: Consultar una ruta viajera
+- **Historia:** Como visitante, quiero ver las rutas viajeras y sus paradas en orden, para planear mi recorrido.
+- **Fuente:** secciones 3.5, 3.9; D-002, D-211, D-218, D-222
+- **Criterios de aceptación:**
+  1. Dado un visitante que aceptó el aviso, cuando elige "Rutas viajeras" en el menú de exploración del bot, entonces ve la lista de rutas viajeras como botones. (Canal bot, Confirmado, D-218; ubicación del botón y nombre, Inferido)
+  2. Dado una ruta elegida, cuando el visitante la abre, entonces ve su nombre, su descripción, su municipio si lo tiene y las paradas numeradas en el orden que fijó el administrador. (Confirmado, D-211, D-222; mostrar el municipio, Inferido)
+  3. Dado una parada, cuando el visitante la pulsa, entonces se abre el detalle de la ficha publicada (el mismo de HU-020) con un botón para volver a la ruta. (Inferido)
+  4. Dado una parada cuya ficha tiene una versión pendiente, cuando el visitante la abre, entonces ve la versión publicada. (Confirmado, sección 3.3)
+  5. Dado que no hay rutas viajeras, cuando el visitante elige la opción, entonces el bot lo informa y ofrece volver. (Confirmado, sección 3.12)
+  6. "Rutas viajeras" (itinerarios del administrador) se distingue en el bot de "Rutas y experiencias" (fichas de prestadores, HU-021). (Inferido)
+- **Estado:** Confirmado (criterios 1, 2, 3 y 6 parcialmente Inferido)
+
+### Recomendaciones
+
+### HU-034: Recomendar lugares desde mi ficha
+- **Historia:** Como prestador, quiero recomendar desde mi ficha otros lugares publicados de la plataforma, para orientar al visitante sobre qué más visitar.
+- **Fuente:** secciones 2.3, 3.3; D-210
+- **Criterios de aceptación:**
+  1. Dado un prestador que edita su ficha en la Mini App, cuando elige lugares publicados de la plataforma como recomendaciones y guarda, entonces quedan como parte de la ficha. (Confirmado, D-210; canal Mini App, Confirmado, D-218)
+  2. Dado una ficha con 10 recomendaciones, cuando el prestador intenta agregar otra, entonces se rechaza con un mensaje claro, también si la petición llega directamente al backend. (Confirmado, D-210; backend, sección 3.11)
+  3. Dado un lugar que no está publicado o no existe, cuando se intenta guardar como recomendación, entonces el backend lo rechaza. (Confirmado, D-210: "lugares publicados")
+  4. Una ficha no se recomienda a sí misma y un mismo lugar no se repite en sus recomendaciones. (Inferido, sección 3.12)
+  5. Las recomendaciones viajan con la ficha por el flujo de aprobación: se envían a revisión con ella, el administrador las ve al revisarla en el bot y solo las ve el visitante cuando la versión se aprueba; si la versión se rechaza, se descartan con ella. (Confirmado, D-210, sección 3.3; canal del administrador, D-002)
+  6. Dado una ficha publicada, cuando el prestador cambia sus recomendaciones y envía a revisión, entonces el visitante sigue viendo las recomendaciones de la versión publicada hasta que el administrador apruebe la nueva. (Confirmado, sección 3.3, D-210)
+  7. Dado un prestador, cuando intenta cambiar las recomendaciones de una ficha de otro negocio, incluso directamente en el backend, entonces se rechaza. (Confirmado, sección 3.12)
+  8. Las recomendaciones son opcionales: una ficha sin recomendaciones se envía a revisión como antes. (Inferido; D-003 no las incluye entre los campos obligatorios)
+  9. Los atractivos que registra el administrador no tienen recomendaciones. (Inferido; D-210 habla solo del prestador)
+  10. El orden de las recomendaciones es el que fija el prestador. (Inferido)
+- **Estado:** Confirmado (criterios 4, 8, 9 y 10 Inferido)
+
+### HU-035: Ver las recomendaciones de una ficha
+- **Historia:** Como visitante, quiero ver en el detalle de una ficha los lugares que recomienda el prestador, para descubrir más opciones cerca.
+- **Fuente:** secciones 3.9, 3.10; D-002, D-210, D-218
+- **Criterios de aceptación:**
+  1. Dado una ficha publicada con recomendaciones, cuando el visitante abre su detalle en el bot, entonces ve las recomendaciones como botones con el nombre de cada lugar. (Recomendaciones visibles, Confirmado, D-210; canal bot, Confirmado, D-218; presentación, Inferido)
+  2. Dado una recomendación, cuando el visitante la pulsa, entonces se abre el detalle de esa ficha publicada. (Inferido)
+  3. Dado una ficha sin recomendaciones en su versión publicada, cuando el visitante la abre, entonces no aparece la sección de recomendaciones. (Inferido)
+  4. El visitante solo ve las recomendaciones de la versión publicada, nunca las de una versión pendiente o rechazada. (Confirmado, sección 3.3)
+- **Estado:** Confirmado (presentación Inferido)
+
+### Ubicación y mapa
+
+### HU-036: Registrar las coordenadas de una ficha
+- **Historia:** Como prestador o administrador, quiero registrar las coordenadas de una ficha, para que aparezca en el mapa.
+- **Fuente:** sección 3.7; D-212, D-218, D-227
+- **Criterios de aceptación:**
+  1. Dado el formulario de ficha en la Mini App, cuando el usuario deja vacías las coordenadas, entonces la ficha se guarda y se envía a revisión igual que antes. (Confirmado, D-212: coordenadas opcionales; canal, D-218)
+  2. Dado unas coordenadas con latitud y longitud en grados decimales, cuando se guardan, entonces quedan en la ficha. (Confirmado, D-212, D-227)
+  3. Dado una latitud fuera de -90 a 90, una longitud fuera de -180 a 180 o un valor no numérico, cuando se intenta guardar, entonces el sistema indica el error y no guarda. (Validación, Confirmado, sección 3.12; rangos válidos, Confirmado, D-227) Dado solo una de las dos, se rechaza igual. (Regla de "las dos o ninguna", Inferido) Las coordenadas no se limitan al territorio de los municipios. (Confirmado, D-227, que aprueba la opción recomendada de la pregunta A10)
+  4. Dado una ficha de prestador, cuando agrega, cambia o quita coordenadas y la envía a revisión, entonces el cambio pasa por la aprobación del administrador, que lo ve al revisar, y el visitante sigue viendo las coordenadas publicadas hasta que se apruebe. (Confirmado, D-212, sección 3.3)
+  5. Dado un atractivo del administrador, cuando registra o cambia sus coordenadas y confirma, entonces quedan publicadas sin validación. (Confirmado, D-227, con D-005; cierra la contradicción C6)
+  6. El enlace de Google Maps sigue siendo obligatorio; las coordenadas no lo reemplazan. (Confirmado, D-003, sección 3.7)
+- **Estado:** Confirmado (regla de "las dos o ninguna" del criterio 3, Inferido)
+
+### HU-037: Explorar el mapa
+- **Historia:** Como visitante, quiero ver en un mapa los lugares publicados, para ubicarlos y planear cómo moverme.
+- **Fuente:** secciones 3.7, 3.10; D-212, D-218, D-219, D-223; aviso "2026-11-v4", apartado 5
+- **Criterios de aceptación:**
+  1. Dado un visitante que aceptó el aviso, cuando abre el mapa en la Mini App (desde un botón del bot o desde la Mini App), entonces ve un mapa de OpenStreetMap con Leaflet. (OpenStreetMap y Leaflet, Confirmado, D-212; Mini App, Confirmado, D-218; puntos de entrada, Inferido)
+  2. El mapa muestra un marcador por cada ficha publicada con coordenadas (atractivos, establecimientos y experiencias). (Confirmado, D-212; todos los tipos, Inferido)
+  3. Las fichas sin coordenadas no salen en el mapa. (Confirmado, D-212) Las fichas en borrador, pendiente o rechazada tampoco. (Confirmado, sección 3.3)
+  4. Dado una ficha publicada con un cambio de coordenadas pendiente, cuando el visitante abre el mapa, entonces el marcador está en las coordenadas publicadas. (Confirmado, sección 3.3)
+  5. Dado un marcador, cuando el visitante lo pulsa, entonces ve el nombre de la ficha, su municipio y el enlace de ubicación de Google Maps, sin opción para abrir el detalle de la ficha. (Confirmado, D-219)
+  6. Dado que el servicio de mapas de OpenStreetMap no responde, cuando el visitante abre el mapa, entonces la Mini App muestra un mensaje claro y el resto del bot y de la Mini App sigue funcionando. (Confirmado, secciones 3.11 y 3.12; comportamiento, Inferido)
+  7. El mapa no tiene filtros por municipio ni categoría en esta entrega. (Inferido, para no rehacer el catálogo de D-030)
+  8. Las imágenes del mapa las descarga el teléfono desde los servidores de OpenStreetMap; la Mini App no les envía la ubicación del visitante ni datos de Eje Turismo. (Confirmado, aviso "2026-11-v4", apartado 5, D-229) Si el architect, al revisar las condiciones de uso de OpenStreetMap (D-223), propone otro origen de las imágenes, el aviso deja de ser exacto y requiere una versión nueva aprobada por la usuaria. (Inferido; riesgo registrado en el brief)
+- **Estado:** Confirmado (criterios 1, 6 y 7 parcialmente Inferido)
+
+### HU-038: Ver lugares cerca de mí
+- **Historia:** Como visitante, quiero ver los lugares publicados más cercanos a donde estoy, sin que mi ubicación salga de mi celular, para decidir qué visitar.
+- **Fuente:** secciones 3.7, 3.15; D-213, D-215, D-218, D-221, D-227; aviso "2026-11-v4", apartado 2
+- **Criterios de aceptación:**
+  1. Dado un visitante en el mapa, cuando pulsa "Cerca de mí", entonces el sistema le pide permiso para usar la ubicación de su teléfono antes de leerla. (Confirmado, D-213; aviso, apartado 2)
+  2. Dado que el visitante niega o retira el permiso, o el dispositivo no da la ubicación, cuando sigue en el mapa, entonces ve un mensaje claro y el mapa sigue funcionando sin su ubicación. (Confirmado, aviso "2026-11-v4", apartado 2: "Puedes negar o retirar el permiso cuando quieras y el mapa sigue funcionando"; mensaje claro, sección 3.12)
+  3. Dado que el visitante da el permiso, entonces ve una lista de las fichas publicadas con coordenadas ordenadas de la más cercana a la más lejana, con la distancia calculada en el dispositivo, sin radio máximo; el mapa no se centra en la posición del visitante. (Confirmado, D-213, D-221, D-227) La lista incluye todas las fichas publicadas con coordenadas. (Inferido: consecuencia de no tener radio, D-227)
+  4. La ubicación del visitante no se envía al backend, a OpenStreetMap ni a ningún otro servicio, no se guarda en la base de datos ni en registros técnicos y no se comparte con otros usuarios. (Confirmado, D-213; aviso, apartados 2 y 5)
+  5. El bot no pide compartir la ubicación de Telegram para esta función: "Cerca de mí" está en la Mini App. (Confirmado, D-218, D-213)
+  6. Usar "Cerca de mí" exige haber aceptado el aviso "2026-11-v4", que trae el texto de ubicación. (Confirmado, D-215, D-039)
+- **Estado:** Confirmado (criterio 3 parcialmente Inferido)
+
+### Bitácora viajera
+
+Reglas (Confirmado, D-214): solo lugares de la plataforma, fotos privadas, 5 fotos por lugar, 5 MB por foto; se borra al revocar la autorización. Cuota de 300 MB para la bitácora (Confirmado, D-216). Canal: agregar lugares en el bot y la bitácora con fotos en la Mini App (Confirmado, D-218). Lo que guarda la bitácora, según el aviso "2026-11-v4", apartado 2: los lugares de Eje Turismo que la persona marca como conocidos, la fecha y las fotos que sube; solo ella los ve y puede borrar cualquier lugar o foto cuando quiera (Confirmado, D-229).
+
+### HU-039: Marcar un lugar como conocido en mi bitácora
+- **Historia:** Como visitante, quiero marcar en mi bitácora viajera los lugares de la plataforma que ya conocí, para llevar mi propio registro de viaje.
+- **Fuente:** sección 3.15; D-214, D-215, D-218, D-227, D-229; aviso "2026-11-v4", apartados 2 y 3
+- **Criterios de aceptación:**
+  1. Dado un usuario que aceptó el aviso "2026-11-v4" y abre en el bot el detalle de una ficha publicada, cuando pulsa el botón para marcarla como conocida en su bitácora, entonces el lugar queda en su bitácora como conocido, con su fecha, y el bot se lo confirma. (Regla y lugares "que marcas como conocidos", Confirmado, D-214, D-229; canal bot, Confirmado, D-218; nombre del botón, Inferido: hoy "Agregar a mi bitácora", que el contrato de F049 propone a la usuaria)
+  2. La bitácora guarda una fecha por cada lugar marcado. (Confirmado, aviso, apartado 2: "la fecha") Es la fecha del día en que la persona marca el lugar, puesta por el sistema en America/Bogota; la persona no la escribe. (Confirmado, D-231, resuelve A13)
+  3. La bitácora es un registro de lugares conocidos, no una lista de lugares por visitar: no existe la opción de guardar un lugar como "quiero visitar". (Confirmado, aviso, apartados 2 y 3: "que marcas como conocidos", "los lugares que conociste")
+  4. Solo se agregan lugares de la plataforma: no hay campo para escribir un lugar libre, y dado un identificador de ficha no publicada o inexistente enviado al backend, entonces se rechaza. (Confirmado, D-214; "publicada", Inferido)
+  5. Dado un lugar que ya está en la bitácora, cuando se intenta agregar de nuevo, entonces el sistema informa que ya está y no crea un duplicado. (Confirmado, sección 3.12)
+  6. Dado un usuario que no ha aceptado el aviso "2026-11-v4", cuando intenta agregar un lugar, entonces se le muestra el aviso y no se guarda nada. (Confirmado, D-039, D-215)
+  7. Cualquier cuenta que aceptó el aviso puede tener bitácora, también un prestador o un administrador. (Inferido)
+  8. La bitácora no tiene número máximo de lugares. (Confirmado, D-227)
+- **Estado:** Confirmado (criterios 1, 4 y 7 parcialmente Inferido)
+
+### HU-040: Consultar y quitar lugares de mi bitácora
+- **Historia:** Como visitante, quiero ver mi bitácora y quitar lugares, para mantenerla al día.
+- **Fuente:** secciones 3.12, 3.15; D-214, D-218, D-229; aviso "2026-11-v4", apartados 2 y 4
+- **Criterios de aceptación:**
+  1. Dado un usuario con lugares en su bitácora, cuando abre "Mi bitácora" en la Mini App, entonces ve cada lugar con su nombre, su municipio, la fecha guardada y el número de fotos. (Bitácora en la Mini App, Confirmado, D-218; fecha guardada, Confirmado, aviso, apartado 2; datos de la lista, Inferido)
+  2. Dado una bitácora vacía, cuando la abre, entonces ve un mensaje claro que explica cómo agregar lugares. (Confirmado, sección 3.12; texto, Inferido)
+  3. Dado un lugar de la bitácora, cuando el usuario elige borrarlo, entonces el sistema pide confirmación; si cancela no cambia nada, y si confirma se borran el lugar, su fecha y sus fotos, incluidos los archivos del almacén de fotos. (Borrar cualquier lugar cuando quiera, Confirmado, aviso, apartado 2; confirmación, Confirmado, sección 3.12; borrado de las fotos con el lugar, Inferido)
+  4. La bitácora solo la ve su dueño: otro visitante, un prestador o un administrador no la ven ni la cambian desde el bot o la Mini App, ni con peticiones directas al backend. (Confirmado, D-214 y aviso, apartados 2 y 4; backend, sección 3.11)
+  5. Dado un lugar de la bitácora cuya ficha tiene una versión pendiente, cuando el usuario lo abre, entonces ve la versión publicada. (Confirmado, sección 3.3)
+- **Estado:** Confirmado (criterios 1 y 3 parcialmente Inferido)
+
+### HU-041: Guardar fotos privadas en mi bitácora
+- **Historia:** Como visitante, quiero subir mis propias fotos a cada lugar de mi bitácora, sin que nadie más las vea, para recordar mi viaje.
+- **Fuente:** secciones 3.7, 3.15; D-214, D-216, D-218, D-227, D-229; aviso "2026-11-v4", apartados 2, 4, 5 y 12
+- **Criterios de aceptación:**
+  1. Dado un lugar de la bitácora, cuando el usuario sube una foto en la Mini App, entonces queda asociada a ese lugar y solo él la ve. (Confirmado, D-214; canal, Confirmado, D-218)
+  2. Dado un lugar con 5 fotos, cuando el usuario intenta subir otra, entonces se rechaza con un mensaje claro. (Confirmado, D-214)
+  3. Dado una foto de más de 5 MB, cuando se sube, entonces se rechaza con un mensaje claro. (Confirmado, D-214)
+  4. Dado un archivo que no es imagen, cuando se sube, entonces se rechaza con un mensaje claro. (Inferido, igual que HU-017, criterio 2)
+  5. Dado que las fotos de todas las bitácoras suman 300 MB, cuando se sube una que superaría ese total, entonces se rechaza con un mensaje claro. (Confirmado, D-216) No hay cuota por usuario. (Confirmado, D-227)
+  6. La cuota de fotos de fichas es de 600 MB y la de la bitácora de 300 MB, independientes: las fotos de la bitácora no cuentan para la cuota de fichas ni al revés. (Confirmado, D-216, que sustituye la cuota de 900 MB de D-042)
+  7. Dado una foto propia, cuando el usuario elige borrarla, entonces el sistema pide confirmación y, al confirmar, se borra, también del almacén de fotos. (Confirmado, sección 3.12; aviso, apartado 2: "Puedes borrar cualquier lugar o foto cuando quieras")
+  8. Las fotos de la bitácora nunca aparecen en fichas, mapa ni exploración, y ni otro usuario, ni un prestador, ni un administrador pueden abrirlas desde el bot o la Mini App, ni con su dirección o con peticiones directas al backend. (Confirmado, D-214 y aviso, apartado 4; dirección y backend, sección 3.11)
+  9. Las fotos de la bitácora se guardan en Vercel Blob, como las de las fichas. (Confirmado, aviso, apartado 5, D-229)
+  10. Quien sube a su bitácora fotos en las que aparecen otras personas declara que tiene su autorización. (Confirmado, aviso, apartado 12, D-229) Basta la declaración del apartado 2.1 del aviso, ya aceptada ("Si entrego datos de otra persona, declaro que tengo su autorización"); la Mini App muestra un recordatorio visible junto al botón de subir, sin casilla adicional. (Confirmado, D-233, resuelve A15)
+- **Estado:** Confirmado (criterio 4 Inferido)
+
+### HU-042: Borrar mi bitácora al revocar la autorización
+- **Historia:** Como usuario, quiero que mi bitácora y mis fotos se borren cuando revoco mi autorización, para que no quede ningún dato mío.
+- **Fuente:** sección 3.15; D-018, D-019, D-020, D-043, D-206, D-214, D-215, D-220, D-224, D-229; aviso "2026-11-v4", apartado 9 y punto 2.2
+- **Criterios de aceptación:**
+  1. Dado un usuario con lugares y fotos en su bitácora, cuando usa "Revocar mi autorización" en el inicio del bot o en la pestaña Cuenta de la Mini App y confirma, entonces se borran de inmediato todos sus lugares, sus fechas y sus fotos, incluidos los archivos del almacén de fotos. (Confirmado, D-214; "de inmediato" y lugar de la opción, aviso, apartado 9, D-224, D-229)
+  2. El mensaje de confirmación de la revocación menciona el borrado de la bitácora con sus fotos. (Confirmado, D-229: el punto 2.2 del aviso empieza "¿Quieres revocar tu autorización? Se borrarán de inmediato tus solicitudes, tu bitácora viajera con sus fotos y la vinculación de tu chat.") El bot y la Mini App usan hoy cuatro mensajes de confirmación por rol (`selfRevoke.confirm`, `confirmProvider`, `confirmAdmin` y `confirmProviderAdmin` en `src/bot/texts/es.ts`), con otra redacción y sin la bitácora. A cada uno se le agrega la frase del punto 2.2 del aviso sobre la bitácora con sus fotos, y la usuaria aprueba el texto en el contrato de F053. (Confirmado, D-232, resuelve A14)
+  3. Dado que el usuario cancela en la confirmación, entonces no se borra nada de su bitácora. (Confirmado, sección 3.12)
+  4. Dado un usuario que revocó y vuelve a aceptar el aviso, cuando abre su bitácora, entonces está vacía. (Confirmado, consecuencia de D-214)
+  5. Dado el administrador principal o el único administrador, cuando intenta revocar, entonces el sistema lo impide (D-020) y su bitácora no cambia. (Confirmado, D-020)
+  6. "Revocar rol" aplicado por un administrador no borra la bitácora de la persona afectada: no es una revocación de la autorización. (Inferido, D-043 y D-214)
+  7. El 31 de enero de 2027 la eliminación de datos borra también las bitácoras, sus lugares y sus fotos, incluidos los archivos del almacén. (Confirmado, D-220, que complementa D-043; cierra la contradicción C1)
+- **Estado:** Confirmado (criterio 2: texto final por rol aprobado en el contrato de F053, D-232; criterio 6 Inferido)
 
 ## Requisitos no funcionales
 | ID | Requisito | Cómo se verifica | Fuente |
@@ -362,10 +565,14 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
 | RNF-018 | Telegram es el canal principal; no hay interfaz web como canal principal | La Mini App solo se abre desde Telegram | Sección 3.10; guía de agentes |
 | RNF-019 | Rendimiento y accesibilidad: el contexto no fija cifras de tiempo de respuesta ni nivel de accesibilidad | No verificable hasta definir cifras | Pendiente (no hay sección que lo defina) |
 | RNF-020 | Trazabilidad de especificaciones: cada funcionalidad remite a historias y cada historia a una sección del contexto | Tabla de trazabilidad de este documento | Sección 3.13 |
-| RNF-021 | Los datos personales se conservan hasta el 31 de enero de 2027 y ese día se eliminan, una sola vez: cuentas, permisos, consentimientos (incluida la prueba de autorización y revocación), registros, solicitudes, auditoría y fichas de prestadores con sus fotos; se conservan municipios, listas cerradas, atractivos y el aviso. El plazo para los datos recogidos después de esa fecha se decide antes del 31 de enero de 2027 y, si el sistema sigue en uso, se publica una versión nueva del aviso con el plazo nuevo; no bloquea la entrega del 26 de noviembre de 2026 | F038; procedimiento descrito en la ADR 0007 | Sección 3.15; D-021, D-043, D-051 |
+| RNF-021 | Los datos personales se conservan hasta el 31 de enero de 2027 y ese día se eliminan, una sola vez: cuentas, permisos, consentimientos (incluida la prueba de autorización y revocación), registros, solicitudes, auditoría y fichas de prestadores con sus fotos, y también las bitácoras con sus fotos (D-220); se conservan municipios, listas cerradas, atractivos, el aviso y las rutas viajeras, a las que se quitan las paradas que sean fichas de prestadores (D-220). El plazo para los datos recogidos después de esa fecha se decide antes del 31 de enero de 2027 y, si el sistema sigue en uso, se publica una versión nueva del aviso con el plazo nuevo; no bloquea la entrega del 26 de noviembre de 2026 | F038 y F054; procedimiento descrito en la ADR 0007 | Sección 3.15; D-021, D-043, D-051, D-220 |
 | RNF-022 | Las consultas y correcciones de datos personales se atienden solo por correo electrónico y teléfono; el bot y la Mini App no ofrecen esa opción | Recorrido de QA por los menús del bot y de la Mini App: no existe opción para consultar o corregir datos personales | Sección 3.15; D-025 |
 | RNF-023 | El aviso de privacidad menciona la transferencia internacional de datos: base de datos, funciones y fotos en São Paulo (Brasil); la CDN de Vercel puede guardar copias en caché en otros países | Revisión del apartado 5 de `docs/05-aviso-privacidad.md` | Sección 3.15; D-022, D-034, D-035 (resuelto) |
-| RNF-024 | Las fotografías respetan estos límites: 10 por ficha enviada a aprobación, 2 GB en total por ficha, 5 MB por foto y cuota global de 900 MB | F020; el tope de 2 GB por ficha se verifica con la prueba de integración de límites | Sección 3.7; D-031, D-042 (resuelto) |
+| RNF-024 | Las fotografías de fichas respetan estos límites: 10 por ficha enviada a aprobación, 2 GB en total por ficha, 5 MB por foto y cuota de 600 MB para fotos de fichas (D-216 sustituye la cuota global de 900 MB de D-042). Las fotos de la bitácora: 5 por lugar, 5 MB por foto y cuota de 300 MB, independiente de la de fichas | F020 (límites de ficha), F052 (cuotas de D-216), F050 (bitácora); el tope de 2 GB por ficha se verifica con la prueba de integración de límites | Sección 3.7; D-031, D-042, D-214, D-216 |
+| RNF-025 | La ubicación del visitante en "Cerca de mí" se usa solo en el dispositivo: no se envía al backend ni a OpenStreetMap, no se guarda en la base de datos ni en registros técnicos, y se pide permiso antes de leerla | F048: inspección de las peticiones de red de la Mini App y de la base de datos y los registros durante la prueba | Sección 3.15; D-213, D-221; aviso "2026-11-v4", apartados 2 y 5 |
+| RNF-026 | La bitácora viajera y sus fotos son privadas: solo las ve y cambia su dueño; el backend lo verifica en cada operación y las fotos no son accesibles sin la sesión del dueño | F051 | Secciones 3.11, 3.15, 3.16; D-214 |
+| RNF-027 | El mapa depende de un servicio externo (OpenStreetMap): si no responde, el resto de la solución funciona y el visitante ve un mensaje claro | F047 | Secciones 3.11, 3.12; D-212 |
+| RNF-028 | Al revocar la autorización se borra la bitácora con sus fotos, también en el almacén de fotos | F053 | Sección 3.15; D-214 |
 
 ## Trazabilidad
 | Historia | Funcionalidades |
@@ -386,7 +593,7 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
 | HU-014 | F014, F008 |
 | HU-015 | F014 |
 | HU-016 | F015 |
-| HU-017 | F020 |
+| HU-017 | F020, F052 (cuota de D-216) |
 | HU-018 | F021 |
 | HU-019 | F022 |
 | HU-020 | F023, F027 |
@@ -400,6 +607,18 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
 | HU-028 | F029 |
 | HU-029 | Ninguna (fuera de esta entrega, D-030) |
 | HU-030 | F034, F035, F036, F037, F038 |
+| HU-031 | F039 |
+| HU-032 | F040, F041 |
+| HU-033 | F042 |
+| HU-034 | F043, F045 |
+| HU-035 | F044 |
+| HU-036 | F046 |
+| HU-037 | F047 |
+| HU-038 | F048 |
+| HU-039 | F049 |
+| HU-040 | F049, F051 |
+| HU-041 | F050, F051, F052 |
+| HU-042 | F053, F054 |
 
 ## Pendientes
 - Reglas de caracteres o de longitud por tipo de documento (HU-002, criterio 4): D-046 no las fija; no se aplican. Pendiente solo si la usuaria quiere agregarlas.
@@ -407,6 +626,9 @@ Campos obligatorios de toda ficha (Confirmado, D-003): nombre, municipio, catego
 - "Revocar rol" sobre el administrador principal (HU-005, criterio 6): Inferido, pregunta 21 sin respuesta tras la ronda 3.
 - Límites de caracteres de los campos que no cubre D-042 (arquitectura, Pendiente 4).
 - Cifras de rendimiento y nivel de accesibilidad (RNF-019).
+- Ampliación del visitante: las preguntas A13 a A17 del brief quedaron resueltas por D-231 a D-235 (fecha de la bitácora, D-231; mensajes de revocación por rol, D-232; declaración de fotos con otras personas, D-233; rutas con menos de 2 paradas, D-234, que cierra C7; reparto del aviso en el bot, D-235). Siguen dependiendo de un contrato: el texto final de los mensajes por rol (F053, D-232) y la verificación del reparto del aviso (F039, D-235).
+
+Resueltos en la segunda pasada de la ampliación y retirados de esta lista: textos del aviso "2026-11-v4" (D-229), campos, límites y número de paradas de una ruta viajera (D-222), eliminar rutas (D-226, fuera de esta entrega), conservación de rutas y bitácoras el 31 de enero de 2027 (D-220), contenido del marcador del mapa (D-219), "Cerca de mí" sin centrar el mapa y sin radio (D-221, D-227), máximo de lugares de la bitácora y cuota por usuario (D-227: no hay), y coordenadas sin límite de territorio (D-227).
 
 Resueltos tras el informe de preparación y retirados de esta lista: texto del aviso (D-034), región de los servidores (D-034, D-035), viabilidad y límites de fotos y límites de caracteres de la ficha (D-042), lista de tipos de establecimiento y quién la administra (D-040, D-041), efectos de "Revocar rol" sobre un prestador y procedimiento de eliminación del 31 de enero de 2027 (D-043; ADR 0007, F038).
 

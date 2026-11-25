@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Eje Turismo API
-  version: 0.3.2
+  version: 0.4.0
   description: |
     Contrato entre la Mini App de Telegram, el bot y el backend de Eje Turismo.
     Fuente de verdad del producto: docs/00-contexto-producto.md. Arquitectura: docs/03-arquitectura.md.
@@ -13,6 +13,12 @@ info:
     número, nombres de las siglas y máximo técnico confirmados (D-055).
     Versión 0.3.2: se agrega el endpoint de salud `GET /api/health` (D-061), público y fuera de `/api/v1`, tal como está
     implementado. No cambia ningún otro esquema ni operación.
+    Versión 0.4.0: ampliación del visitante (HU-031 a HU-042, F039 a F054; D-208 a D-235). Cambios aditivos:
+    aviso "2026-11-v4" (D-215, D-229; sin cambios de esquema), rutas viajeras (D-211, D-222, D-226, D-234),
+    recomendaciones y coordenadas dentro de la versión de la ficha (D-210, D-212, D-227), coordenadas de atractivos,
+    marcadores del mapa (D-212, D-219), bitácora viajera privada con fotos (D-214, D-231, D-233), cuotas separadas de
+    fotos (D-216) y efectos de la revocación sobre la bitácora (D-214, D-232). "Cerca de mí" no tiene operación: la
+    ubicación nunca llega al backend (D-213). ADR 0017 a 0021.
 
     Reglas generales:
     - Autenticación: la Mini App envía `Authorization: tma <initData>` con la cadena cruda de `Telegram.WebApp.initData`.
@@ -54,6 +60,12 @@ tags:
   - name: Revisión
   - name: Consulta pública
   - name: Solicitudes
+  - name: Rutas viajeras
+    description: Itinerarios con paradas en orden que arma el administrador (D-211, D-222)
+  - name: Mapa
+    description: Marcadores de fichas publicadas con coordenadas (D-212, D-219). Sin ubicación de la persona (D-213)
+  - name: Bitácora viajera
+    description: Lugares conocidos y fotos privadas de cada persona (D-214); solo su dueña accede
   - name: Integraciones internas
   - name: Operación
     description: Endpoints técnicos de la plataforma, sin datos del producto
@@ -182,8 +194,15 @@ paths:
         Orden de las respuestas de error: 401, 403 `forbidden` (sin cuenta), 422, 409 (principal y luego único).
         Desde F035 ya no responde `has_active_role` (D-139).
 
-        Pendiente de F037, en la misma transacción: borra las solicitudes enviadas por la persona y avisa al prestador; si es prestador,
-        borra las solicitudes recibidas por sus negocios, avisa a cada visitante y deja sus fichas como están (D-019, D-029).
+        Solicitudes (F037; D-019, D-029, D-194), en la misma transacción: borra las solicitudes enviadas por la persona y avisa al
+        prestador que la recibió, si su negocio tiene prestador con rol activo; si revoca un prestador, borra las solicitudes
+        recibidas por sus negocios sin avisarse a sí mismo y deja sus fichas como están.
+
+        Bitácora viajera (F053; D-214, ADR 0021): la misma transacción borra todos sus lugares, fechas, fotos y subidas en curso;
+        después de confirmarla y antes de responder, el servicio borra los archivos en Vercel Blob. Si Blob falla, responde 200
+        igual y la tarea de mantenimiento borra los archivos que queden. La revocación está en el inicio del bot y en la pestaña
+        Cuenta de la Mini App (D-206, D-224). Los textos de confirmación por rol mencionan la bitácora con sus fotos (D-232,
+        aprobados en el contrato de F053). "Revocar rol" (`revokeRole`) no toca la bitácora (Inferido).
       x-roles: [account_holder]
       x-bot-equivalent: true
       requestBody:
@@ -779,6 +798,9 @@ paths:
         Prestador: `kind` `establishment` o `route_experience`; crea negocio, ficha y versión en borrador no visible al visitante (HU-010 a HU-012; D-006).
         Administrador: `kind` `attraction`; exige los campos obligatorios de D-003 y queda publicada sin validación (HU-009; D-005).
         Cualquier otra combinación responde 403. Duplicado (mismo nombre en el mismo municipio, D-003) responde 409 `duplicate`.
+        Desde 0.4.0: `content.coordinates` es opcional en todos los tipos (D-212); en un atractivo quedan publicadas sin
+        validación (D-227, D-005). `content.recommendedListingIds` solo se admite en fichas de prestador; en `attraction`
+        responde 422 (F043, paso 9; ADR 0018).
       x-roles: [provider, admin]
       x-bot-equivalent: false
       requestBody:
@@ -828,6 +850,12 @@ paths:
         Si hay borrador, lo actualiza. Si no, crea uno nuevo copiando contenido y fotos de la versión más reciente (publicada o rechazada),
         sin tocar la publicada, que sigue visible (HU-016). Una versión pendiente no se edita: 409 `invalid_state_transition` (HU-010 criterio 2; regla aprobada en D-044).
         Solo fichas de prestador. Los atractivos no tienen borrador en esta entrega.
+        Desde 0.4.0 (ADR 0018): `content.coordinates` y `content.recommendedListingIds` son opcionales. Si un campo no llega,
+        el borrador conserva su valor; si llega, lo reemplaza (`coordinates: null` quita las coordenadas; Inferido). Al crear el
+        borrador desde otra versión se copian sus coordenadas y recomendaciones, como las fotos. Recomendaciones: máximo 10,
+        sin repetir, solo fichas con versión publicada y nunca la propia (D-210); si no, 422 con `errors[]` por elemento
+        (`recommendedListingIds[n]`, códigos `not_published`, `self_reference`, `duplicate_item`). Coordenadas fuera de rango o
+        incompletas responden 422 (D-227). La versión publicada conserva las suyas hasta que se apruebe la nueva (invariante 3).
       x-roles: [provider]
       x-ownership: "dueño del negocio de la ficha"
       x-bot-equivalent: false
@@ -860,6 +888,8 @@ paths:
         horarios, contacto y enlace de Maps) y, en rutas y experiencias, el tipo de experiencia (F018). El tipo de establecimiento
         es opcional (D-040). Además exige que no haya duplicado, la declaración de autorización de guías y contactos (D-024) y confirmación.
         Si falta un campo responde 422 con `errors[]` por campo. Sin borrador responde 409.
+        Coordenadas y recomendaciones son opcionales (D-212; F043, paso 8). Al enviar se vuelve a comprobar que cada lugar
+        recomendado sigue publicado (D-210).
       x-roles: [provider]
       x-ownership: "dueño del negocio de la ficha"
       x-bot-equivalent: false
@@ -914,7 +944,9 @@ paths:
         Verifica permiso y que la versión sea editable: borrador propio del prestador, o versión publicada de un atractivo
         en el caso del administrador (ADR 0009). Con otra versión responde 409 `invalid_state_transition`.
         Comprueba: menos de 10 fotos en la versión (D-031), tipo permitido, tamaño por foto de hasta 5 000 000 bytes (D-042),
-        total de la versión hasta 2 GB (D-031) y cuota global del almacén (900 000 000 bytes en producción, D-042; configurable por entorno).
+        total de la versión hasta 2 GB (D-031) y cuota de fotos de fichas (600 000 000 bytes en producción, D-216, que sustituye
+        los 900 MB de D-042; variable `BLOB_STORAGE_QUOTA_BYTES`, configurable por entorno). Las fotos de la bitácora no cuentan
+        para esta cuota (ADR 0020).
         Errores 409 con `code` `photo_limit_exceeded`, `photo_total_size_exceeded` o `storage_quota_exceeded`; 422 por tipo o tamaño.
         Límite de intentos por cuenta (429; ADR 0006).
       x-roles: [provider, admin]
@@ -1166,6 +1198,8 @@ paths:
         No incluye número de identidad ni otros datos del prestador (D-011; F027). `acceptsRequests` es falso en atractivos
         (regla aprobada en D-044), en fichas de prestadores que revocaron su autorización (D-029) y en las de prestadores
         a quienes se aplicó "Revocar rol" (D-043).
+        Desde 0.4.0 incluye `coordinates` (F046) y `recommendations` (F044) de la versión publicada; las recomendaciones solo
+        listan lugares que siguen publicados, en el orden del prestador (D-210). Nunca incluye datos de bitácoras (D-214).
       x-roles: [consented_user]
       x-bot-equivalent: true
       parameters:
@@ -1320,6 +1354,372 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /api/v1/managed-listings/{listingId}/coordinates:
+    put:
+      tags: [Fichas gestionadas]
+      operationId: setAttractionCoordinates
+      summary: Poner, cambiar o quitar las coordenadas de un atractivo
+      description: |
+        Solo administrador y solo fichas `attraction` (F046, paso 7). Cambia la versión publicada del atractivo, que se publica
+        sin validación (D-005, D-227), y registra fecha y responsable en `audit_events`. Exige `confirmed: true` (invariante 8).
+        Las fichas de prestador cambian sus coordenadas solo con `saveListingDraft` y la aprobación del administrador (D-212):
+        para ellas responde 403. Es la única edición de atractivos publicados de esta entrega, además de las fotos (ADR 0018).
+      x-roles: [admin]
+      x-ownership: "solo atractivos"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/ListingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttractionCoordinatesUpdate' }
+      responses:
+        '200':
+          description: Coordenadas guardadas en la versión publicada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedListing' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/travel-routes:
+    get:
+      tags: [Rutas viajeras]
+      operationId: listTravelRoutes
+      summary: Listar las rutas viajeras
+      description: |
+        Rutas viajeras visibles para cualquier persona con el aviso vigente (HU-033; visibles sin validación, Inferido por D-005).
+        Orden alfabético por nombre (Inferido). El bot las muestra con el botón "Rutas viajeras", distinto de "Rutas y
+        experiencias" (F042). El administrador usa la misma lista en la Mini App.
+      x-roles: [consented_user]
+      x-bot-equivalent: true
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Rutas viajeras
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelRouteSummaryPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    post:
+      tags: [Rutas viajeras]
+      operationId: createTravelRoute
+      summary: Crear una ruta viajera
+      description: |
+        Solo administrador (F041; secciones 3.11 y 3.16). Nombre de 1 a 100 caracteres, descripción de hasta 1500, municipio
+        opcional y de 2 a 10 paradas en orden, cada una una ficha con versión publicada, sin repetir (D-222; paradas publicadas
+        y sin repetir, Inferido). Nombre repetido (sin mayúsculas, tildes ni espacios repetidos) responde 409 `duplicate`
+        (Inferido). Paradas no publicadas, inexistentes o repetidas responden 422 con `errors[]` (`stopListingIds[n]`, códigos
+        `not_published`, `not_found`, `duplicate_item`); menos de 2 o más de 10, 422 con `field: stopListingIds`. Exige
+        `confirmed: true`. Registra fecha y administrador responsable (sección 3.12). No hay operación para eliminar (D-226).
+      x-roles: [admin]
+      x-bot-equivalent: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TravelRouteInput' }
+      responses:
+        '201':
+          description: Ruta creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelRoute' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/travel-routes/{travelRouteId}:
+    get:
+      tags: [Rutas viajeras]
+      operationId: getTravelRoute
+      summary: Ver una ruta viajera con sus paradas numeradas
+      description: |
+        Nombre, descripción, municipio si lo tiene y paradas en orden, numeradas desde 1 (HU-033). Cada parada lleva los datos
+        mínimos de la ficha publicada; el detalle se abre con `getPublishedListing`, que muestra la versión publicada aunque
+        haya una pendiente (sección 3.3). Tras la eliminación del 31 de enero de 2027, una ruta puede tener menos de 2 paradas
+        y sigue visible (D-220, D-234). No muestra quién creó o editó la ruta.
+      x-roles: [consented_user]
+      x-bot-equivalent: true
+      parameters:
+        - $ref: '#/components/parameters/TravelRouteId'
+      responses:
+        '200':
+          description: Ruta viajera
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelRoute' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    put:
+      tags: [Rutas viajeras]
+      operationId: updateTravelRoute
+      summary: Editar una ruta viajera
+      description: |
+        Solo administrador. Reemplaza nombre, descripción, municipio y la lista completa de paradas en el orden recibido, en una
+        sola transacción, con las mismas reglas que `createTravelRoute`; el mínimo de 2 paradas se exige al guardar (D-234).
+        Exige `confirmed: true`; si la persona cancela en la Mini App no se llama a la operación y nada cambia (sección 3.12).
+        Registra fecha y administrador responsable.
+      x-roles: [admin]
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/TravelRouteId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TravelRouteInput' }
+      responses:
+        '200':
+          description: Ruta actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelRoute' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/public/map-markers:
+    get:
+      tags: [Mapa]
+      operationId: listMapMarkers
+      summary: Obtener los marcadores del mapa
+      description: |
+        Un marcador por ficha con versión publicada y coordenadas en esa versión (D-212); las fichas sin coordenadas y las no
+        publicadas no salen, y una ficha con un cambio de coordenadas pendiente sale en las publicadas (sección 3.3). Cada
+        marcador lleva solo nombre, municipio, coordenadas y enlace de Google Maps, sin enlace al detalle (D-219).
+        Devuelve todos los marcadores sin paginar (Inferido; la Mini App los necesita completos para "Cerca de mí").
+        No acepta parámetros: la ubicación de la persona nunca llega al backend; "Cerca de mí" ordena esta lista en el
+        dispositivo (D-213, D-221; ADR 0017). Las imágenes del mapa las pide el teléfono a OpenStreetMap, fuera de esta API.
+      x-roles: [consented_user]
+      x-bot-equivalent: false
+      responses:
+        '200':
+          description: Marcadores
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MapMarkerList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/travel-log:
+    get:
+      tags: [Bitácora viajera]
+      operationId: getMyTravelLog
+      summary: Consultar mi bitácora viajera
+      description: |
+        Solo los lugares de la persona identificada (D-214; aviso, apartado 4): nombre, municipio, fecha guardada y número de
+        fotos (F049; fecha del día en que se marcó, en America/Bogota, D-231). Más reciente primero (Inferido). Con un aviso
+        anterior responde 403 `consent_required` (D-215).
+      x-roles: [consented_user]
+      x-ownership: "travel_log_entries.account_id = cuenta del actor"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Lugares de la bitácora
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelLogEntryPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/travel-log/entries:
+    post:
+      tags: [Bitácora viajera]
+      operationId: addTravelLogEntry
+      summary: Agregar un lugar conocido a mi bitácora
+      description: |
+        El bot lo usa desde el detalle de una ficha publicada (D-218). Solo fichas con versión publicada (D-214): una ficha no
+        publicada o inexistente responde 422 con `field: listingId` (`not_published` o `not_found`). Si el lugar ya está,
+        responde 409 `duplicate` sin crear otro (sección 3.12). Sin máximo de lugares (D-227). La fecha la pone el sistema con el
+        día de America/Bogota (D-231); la API no la acepta. No pide confirmación (Inferido); quitar sí. Solo registra lugares
+        conocidos; no hay "quiero visitar" (aviso, apartados 2 y 3).
+      x-roles: [consented_user]
+      x-ownership: "la entrada se crea para la cuenta del actor"
+      x-bot-equivalent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TravelLogEntryCreate' }
+      responses:
+        '201':
+          description: Lugar agregado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelLogEntrySummary' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/travel-log/entries/{entryId}:
+    get:
+      tags: [Bitácora viajera]
+      operationId: getTravelLogEntry
+      summary: Ver un lugar de mi bitácora con sus fotos
+      description: |
+        Fotos con URL firmada de lectura de corta vigencia (ADR 0019). Una entrada ajena o inexistente responde 403 `forbidden`
+        sin revelar si existe; no hay excepción para prestadores ni administradores (D-214; aviso, apartado 4; F051).
+      x-roles: [consented_user]
+      x-ownership: "travel_log_entries.account_id = cuenta del actor"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      responses:
+        '200':
+          description: Lugar con fotos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelLogEntry' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Bitácora viajera]
+      operationId: removeTravelLogEntry
+      summary: Quitar un lugar de mi bitácora
+      description: |
+        Exige `confirmed=true` en la consulta (invariante 8). Borra el lugar, su fecha, sus fotos y sus subidas en curso en una
+        transacción y, después de confirmarla, los archivos en Vercel Blob; si Blob falla, la tarea de mantenimiento los borra
+        (ADR 0021). Entrada ajena o inexistente: 403 `forbidden`.
+      x-roles: [consented_user]
+      x-ownership: "travel_log_entries.account_id = cuenta del actor"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+        - name: confirmed
+          in: query
+          required: true
+          schema: { type: boolean, const: true }
+      responses:
+        '204':
+          description: Lugar quitado
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/travel-log/entries/{entryId}/photo-uploads:
+    post:
+      tags: [Bitácora viajera]
+      operationId: createTravelLogPhotoUpload
+      summary: Pedir una URL firmada para subir una foto a un lugar de mi bitácora
+      description: |
+        Verifica la dueña de la entrada y comprueba: menos de 5 fotos en el lugar (D-214), tipo JPEG o PNG, hasta 5 000 000 bytes
+        por foto (D-214) y cuota de la bitácora (300 000 000 bytes en producción, D-216; `BLOB_TRAVEL_LOG_QUOTA_BYTES`, configurable
+        por entorno; sin cuota por persona, D-227). Errores 409 `photo_limit_exceeded` o `storage_quota_exceeded`; 422 por tipo o
+        tamaño. Límite de intentos por cuenta (429; ADR 0006). No lleva campo de declaración: la Mini App muestra el recordatorio
+        sobre fotos con otras personas junto al botón (D-233). Entrada ajena o inexistente: 403.
+      x-roles: [consented_user]
+      x-ownership: "travel_log_entries.account_id = cuenta del actor"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadRequest' }
+      responses:
+        '201':
+          description: URL de subida emitida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelLogPhotoUploadTicket' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/travel-log/entries/{entryId}/photos:
+    post:
+      tags: [Bitácora viajera]
+      operationId: registerTravelLogPhoto
+      summary: Registrar una foto ya subida a un lugar de mi bitácora
+      description: |
+        Verifica en Vercel Blob el tamaño real y la firma de imagen y vuelve a comprobar el límite de 5 y la cuota de la bitácora
+        con bloqueo (ADR 0020). Tamaño real mayor que el máximo: 422 `photo_too_large`; no es imagen: 422 `validation_failed`;
+        subida desconocida, de otra cuenta o vencida: 404 `upload_not_found`. Si falla, borra el archivo subido. La foto es
+        privada: no aparece en la ficha, el mapa ni la exploración (D-214).
+      x-roles: [consented_user]
+      x-ownership: "la misma cuenta que pidió la subida y dueña de la entrada"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoRegistration' }
+      responses:
+        '201':
+          description: Foto registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TravelLogPhoto' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /api/v1/me/travel-log/entries/{entryId}/photos/{photoId}:
+    delete:
+      tags: [Bitácora viajera]
+      operationId: removeTravelLogPhoto
+      summary: Quitar una foto de un lugar de mi bitácora
+      description: |
+        Exige `confirmed=true` en la consulta (invariante 8). Borra la fila y, después de confirmar, el archivo en Vercel Blob
+        (ADR 0021). Entrada ajena o inexistente: 403 `forbidden`; foto inexistente en una entrada propia: 404 `not_found`.
+      x-roles: [consented_user]
+      x-ownership: "travel_log_entries.account_id = cuenta del actor"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: confirmed
+          in: query
+          required: true
+          schema: { type: boolean, const: true }
+      responses:
+        '204':
+          description: Foto quitada
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /api/v1/telegram/webhook:
     post:
       tags: [Integraciones internas]
@@ -1440,6 +1840,17 @@ components:
       name: requestId
       in: path
       required: true
+      schema: { type: string, format: uuid }
+    TravelRouteId:
+      name: travelRouteId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EntryId:
+      name: entryId
+      in: path
+      required: true
+      description: Identificador de un lugar de la bitácora viajera
       schema: { type: string, format: uuid }
 
   responses:
@@ -1576,7 +1987,7 @@ components:
       required: [field, code, message]
       properties:
         field: { type: string }
-        code: { type: string, examples: [required, invalid_format, too_long, not_in_list, must_be_future, must_be_positive] }
+        code: { type: string, examples: [required, invalid_format, too_long, not_in_list, must_be_future, must_be_positive, out_of_range, too_few, too_many, not_published, not_found, self_reference, duplicate_item] }
         message: { type: string }
 
     Confirmation:
@@ -1605,7 +2016,7 @@ components:
       type: object
       required: [version, bodyMarkdown, declarationText, publishedAt]
       properties:
-        version: { type: string, examples: ['2026-11-v3'], description: 'Versión vigente del aviso (D-050)' }
+        version: { type: string, examples: ['2026-11-v4'], description: 'Versión vigente del aviso (D-050; "2026-11-v4" desde F039, D-215, D-229)' }
         bodyMarkdown: { type: string, description: 'Texto 1 aprobado por la usuaria (D-034)' }
         declarationText: { type: string, description: Declaración de autorización (Texto 2.1) }
         revocationNote: { type: string, description: 'Frase de D-023 junto a "Revocar mi autorización"' }
@@ -1619,7 +2030,7 @@ components:
       required: [noticeVersion, accepted]
       additionalProperties: false
       properties:
-        noticeVersion: { type: string, examples: ['2026-11-v3'] }
+        noticeVersion: { type: string, examples: ['2026-11-v4'] }
         accepted: { type: boolean, const: true }
         channel:
           allOf: [{ $ref: '#/components/schemas/ConsentChannel' }]
@@ -1887,6 +2298,15 @@ components:
           maxLength: 4096
           description: 'Solo rutas y experiencias; datos de guías como texto, no usuarios (D-014). Máximo técnico; límite de producto Pendiente'
           x-pending: D-013
+        coordinates:
+          oneOf: [{ $ref: '#/components/schemas/Coordinates' }, { type: 'null' }]
+          description: 'Opcional en todos los tipos (D-212). Las dos o ninguna (Inferido, F046). `null` las quita. Si no llega en `saveListingDraft`, se conservan (ADR 0018)'
+        recommendedListingIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: 'Solo fichas de prestador (D-210): hasta 10 lugares con versión publicada, distintos de la propia ficha, en el orden en que se muestran. Si no llega en `saveListingDraft`, se conserva la lista; si llega, la reemplaza (Inferido). En `attraction` responde 422'
+          items: { type: string, format: uuid }
 
     ListingCreate:
       type: object
@@ -1943,6 +2363,14 @@ components:
         contact: { type: [string, 'null'] }
         mapsUrl: { type: [string, 'null'], format: uri }
         guidesInfo: { type: [string, 'null'] }
+        coordinates:
+          oneOf: [{ $ref: '#/components/schemas/Coordinates' }, { type: 'null' }]
+          description: Coordenadas de esta versión (F046)
+        recommendations:
+          type: array
+          maxItems: 10
+          description: 'Recomendaciones de esta versión en su orden (D-210). El administrador las ve al revisar (F043, paso 4). Vacía en atractivos'
+          items: { $ref: '#/components/schemas/ListingRecommendationView' }
 
     Photo:
       type: object
@@ -2100,7 +2528,7 @@ components:
           description: Campos que cambian respecto a la versión publicada (HU-016 criterio 4, Inferido)
           items:
             type: string
-            enum: [name, municipality, category, establishmentType, experienceType, description, schedule, contact, mapsUrl, guidesInfo, photos]
+            enum: [name, municipality, category, establishmentType, experienceType, description, schedule, contact, mapsUrl, guidesInfo, photos, coordinates, recommendations]
 
     ListingRejection:
       type: object
@@ -2154,6 +2582,14 @@ components:
           items: { $ref: '#/components/schemas/Photo' }
         acceptsRequests: { type: boolean, description: Falso en atractivos y en fichas de prestadores sin rol activo (D-029) }
         publishedAt: { type: string, format: date-time }
+        coordinates:
+          oneOf: [{ $ref: '#/components/schemas/Coordinates' }, { type: 'null' }]
+          description: 'Coordenadas de la versión publicada (F046). Opcional en el esquema para no romper respuestas anteriores a 0.4.0; desde F046 siempre se envía'
+        recommendations:
+          type: array
+          maxItems: 10
+          description: 'Lugares recomendados de la versión publicada, en su orden, solo los que siguen publicados (D-210; F044). Vacía si no hay. Opcional en el esquema por la misma razón; desde F044 siempre se envía'
+          items: { $ref: '#/components/schemas/PlaceRef' }
       examples:
         - id: 3f1c2b9e-0000-4000-8000-000000000001
           kind: establishment
@@ -2277,3 +2713,194 @@ components:
         ranAt: { type: string, format: date-time }
         processed: { type: integer, minimum: 0 }
         skippedReason: { type: [string, 'null'], examples: ['retention_deadline_not_reached'] }
+
+    Coordinates:
+      type: object
+      description: |
+        Coordenadas en grados decimales (D-227): latitud de -90 a 90 y longitud de -180 a 180, sin limitar al territorio.
+        Las dos son obligatorias dentro del objeto (las dos o ninguna, Inferido, F046). Un texto no numérico responde 422.
+      required: [latitude, longitude]
+      additionalProperties: false
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90, examples: [5.0689] }
+        longitude: { type: number, minimum: -180, maximum: 180, examples: [-75.5174] }
+
+    AttractionCoordinatesUpdate:
+      type: object
+      required: [coordinates, confirmed]
+      additionalProperties: false
+      properties:
+        coordinates:
+          oneOf: [{ $ref: '#/components/schemas/Coordinates' }, { type: 'null' }]
+          description: '`null` quita las coordenadas del atractivo'
+        confirmed: { type: boolean, const: true }
+
+    PlaceRef:
+      type: object
+      description: Datos mínimos de una ficha publicada para listas (recomendaciones, paradas, bitácora). Sin datos del prestador.
+      required: [id, kind, name, municipality]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/ListingKind' }
+        name: { type: string, description: Nombre de la versión publicada }
+        municipality: { $ref: '#/components/schemas/NamedRef' }
+
+    ListingRecommendationView:
+      type: object
+      description: Recomendación dentro de una versión gestionada o en revisión (D-210).
+      required: [position, place, isPublished]
+      properties:
+        position: { type: integer, minimum: 1, maximum: 10 }
+        place: { $ref: '#/components/schemas/PlaceRef' }
+        isPublished:
+          type: boolean
+          description: Verdadero si el lugar recomendado tiene versión publicada; el visitante solo ve las que lo son
+
+    TravelRouteInput:
+      type: object
+      description: Datos de una ruta viajera (D-222). Sirve para crear y para editar (reemplazo completo).
+      required: [name, description, stopListingIds, confirmed]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: 'Nombre (D-222). Único entre rutas sin mayúsculas, tildes ni espacios repetidos (Inferido)' }
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1500
+          description: 'Descripción (D-222). Obligatoria por defecto (Inferido; Pendiente 10 de la arquitectura)'
+        municipalityId:
+          type: [string, 'null']
+          format: uuid
+          description: Opcional (D-222)
+        stopListingIds:
+          type: array
+          minItems: 2
+          maxItems: 10
+          uniqueItems: true
+          description: 'Paradas en orden: fichas con versión publicada, sin repetir (D-211, D-222; publicadas y sin repetir, Inferido). El mínimo de 2 se exige solo al guardar (D-234)'
+          items: { type: string, format: uuid }
+        confirmed: { type: boolean, const: true }
+
+    TravelRouteStop:
+      type: object
+      required: [number, place]
+      properties:
+        number: { type: integer, minimum: 1, maximum: 10, description: 'Número consecutivo desde 1 en el orden del administrador' }
+        place: { $ref: '#/components/schemas/PlaceRef' }
+
+    TravelRoute:
+      type: object
+      description: Ruta viajera. No muestra quién la creó ni quién la editó; la trazabilidad queda en la base (sección 3.12).
+      required: [id, name, description, stops, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        municipality: { oneOf: [{ $ref: '#/components/schemas/NamedRef' }, { type: 'null' }] }
+        stops:
+          type: array
+          maxItems: 10
+          description: 'Paradas en orden, solo las que tienen versión publicada. Puede tener menos de 2 tras el 31 de enero de 2027 (D-234)'
+          items: { $ref: '#/components/schemas/TravelRouteStop' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TravelRouteSummary:
+      type: object
+      required: [id, name, stopCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        municipality: { oneOf: [{ $ref: '#/components/schemas/NamedRef' }, { type: 'null' }] }
+        stopCount: { type: integer, minimum: 0, maximum: 10 }
+
+    TravelRouteSummaryPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/TravelRouteSummary' }
+
+    MapMarker:
+      type: object
+      description: Marcador del mapa (D-219). Sin fotos, sin tipo de ficha y sin enlace al detalle.
+      required: [listingId, name, municipality, coordinates, mapsUrl]
+      additionalProperties: false
+      properties:
+        listingId: { type: string, format: uuid, description: Identificador para la clave del marcador; la Mini App no abre el detalle (D-219) }
+        name: { type: string }
+        municipality: { $ref: '#/components/schemas/NamedRef' }
+        coordinates: { $ref: '#/components/schemas/Coordinates' }
+        mapsUrl: { type: string, format: uri }
+
+    MapMarkerList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MapMarker' }
+
+    TravelLogEntryCreate:
+      type: object
+      required: [listingId]
+      additionalProperties: false
+      properties:
+        listingId: { type: string, format: uuid, description: Ficha con versión publicada (D-214) }
+
+    TravelLogEntrySummary:
+      type: object
+      description: Lugar de la bitácora. Solo lo ve su dueña (D-214).
+      required: [id, place, markedOn, photoCount]
+      properties:
+        id: { type: string, format: uuid }
+        place: { $ref: '#/components/schemas/PlaceRef' }
+        markedOn: { type: string, format: date, description: 'Día en que se marcó como conocido, en America/Bogota, puesto por el sistema (D-231)' }
+        photoCount: { type: integer, minimum: 0, maximum: 5 }
+
+    TravelLogEntryPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/TravelLogEntrySummary' }
+
+    TravelLogPhoto:
+      type: object
+      required: [id, url, urlExpiresAt, contentType, sizeBytes, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri, description: 'URL firmada de lectura de corta vigencia, emitida solo a la dueña (ADR 0019)' }
+        urlExpiresAt: { type: string, format: date-time }
+        contentType: { type: string, enum: [image/jpeg, image/png] }
+        sizeBytes: { type: integer, minimum: 1, maximum: 5000000 }
+        createdAt: { type: string, format: date-time }
+
+    TravelLogEntry:
+      allOf:
+        - $ref: '#/components/schemas/TravelLogEntrySummary'
+        - type: object
+          required: [photos]
+          properties:
+            photos:
+              type: array
+              maxItems: 5
+              items: { $ref: '#/components/schemas/TravelLogPhoto' }
+
+    TravelLogPhotoUploadTicket:
+      type: object
+      required: [uploadId, uploadUrl, method, expiresAt, maxSizeBytes, contentType, remainingPhotos]
+      properties:
+        uploadId: { type: string, format: uuid }
+        uploadUrl: { type: string, format: uri, description: 'URL firmada PUT de Vercel Blob, restringida a una ruta del prefijo de la bitácora, tipo y tamaño' }
+        method: { type: string, const: PUT }
+        expiresAt: { type: string, format: date-time }
+        maxSizeBytes: { type: integer }
+        contentType: { type: string, enum: [image/jpeg, image/png] }
+        remainingPhotos: { type: integer, minimum: 0, maximum: 4, description: Fotos que aún caben en el lugar después de esta }

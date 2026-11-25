@@ -7,6 +7,8 @@ Fecha: 2026-11-14. Revisión: iteración 1 de preparación (`docs/04-readiness.m
 - D-063: base local con PostgreSQL de Homebrew, sin Docker.
 - D-064: `/api/health` es solo prueba de vida.
 
+Revisión del 2026-11-25, ampliación del visitante (HU-031 a HU-042, F039 a F054; decisiones D-204 a D-235). Contrato `api/openapi.yaml` versión 0.4.0 y ADR 0017 a 0021. Los cambios son aditivos sobre lo construido. A13 a A17 figuran como Pendiente en requisitos, brief y `feature_list.json`, pero ya los resuelven D-231 a D-235, que son las que se aplican aquí. Librerías verificadas el 2026-11-25: Leaflet 1.9.4 (`latest` en npm), política de teselas y página de derechos de autor de OpenStreetMap, y `LocationManager` de Telegram (Bot API 8.0).
+
 ## Visión general
 Un solo proyecto Next.js en Vercel contiene la Mini App, la API HTTP y el webhook del bot. Los dos canales, bot y Mini App, son adaptadores delgados que llaman a una única capa de servicios, donde viven las reglas y la autorización (ADR 0001). La base de datos repite como restricciones los invariantes críticos (ADR 0002).
 
@@ -26,8 +28,9 @@ flowchart LR
     OUT[Bandeja de salida<br/>envío con after]
   end
   DB[(Supabase Free, sa-east-1<br/>esquema app, rol eje_app)]
-  BLOB[(Vercel Blob privado, gru1<br/>fotografías)]
+  BLOB[(Vercel Blob privado, gru1<br/>fotos de fichas y de la bitácora)]
   GM[Google Maps<br/>solo enlace]
+  OSM[(OpenStreetMap<br/>tile.openstreetmap.org<br/>solo imágenes del mapa)]
 
   U -- mensajes y botones --> TG
   TG -- webhook + secreto --> WH
@@ -44,13 +47,16 @@ flowchart LR
   OUT -- sendMessage, sendMediaGroup --> TG
   TG -- descarga por URL firmada --> BLOB
   U -. abre enlace .-> GM
+  WV -- "GET teselas z/x/y, sin ubicación (ADR 0017)" --> OSM
 ```
 
 Reglas de la visión (Confirmado salvo indicación):
 - El bot es solo interfaz; el backend concentra la lógica y la autorización (sección 3.11; guía de agentes).
 - Funcionamiento independiente: ningún otro aplicativo es requisito, y Google Maps es solo un enlace (invariante 6; ADR 0016).
 - Serverless: webhook en lugar de polling y sin disco local; la base de datos y las fotos están en servicios externos (sección 3.17; CLAUDE.md).
-- El aviso de privacidad se acepta antes de cualquier uso, incluida la exploración, en el bot y en la Mini App (D-039).
+- El aviso de privacidad se acepta antes de cualquier uso, incluida la exploración, en el bot y en la Mini App (D-039). Desde F039 la versión vigente es "2026-11-v4" y quien aceptó la v3 debe aceptarla de nuevo (D-215, D-025).
+- El mapa usa imágenes de OpenStreetMap que descarga el teléfono; si no responde, el resto funciona (RNF-027). La ubicación de "Cerca de mí" nunca sale del dispositivo (D-213; ADR 0017).
+- Canal de la ampliación (D-218): el bot consulta rutas viajeras, muestra recomendaciones y agrega lugares a la bitácora; la Mini App lleva los formularios (rutas, coordenadas, recomendaciones), el mapa, "Cerca de mí" y la bitácora con fotos.
 
 ## Componentes
 | Componente | Responsabilidad | Tecnología | ADR |
@@ -69,7 +75,10 @@ Reglas de la visión (Confirmado salvo indicación):
 | Tareas diarias (`src/server/jobs`) | Mantenimiento y eliminación del 31 de enero de 2027 (D-043); no hay tarea de reintento de la bandeja (D-201) | Vercel Cron | 0007 |
 | Observabilidad (`src/server/observability`) | Logger estructurado con redacción de datos personales | TypeScript | 0005, 0006 |
 | Base de datos | Persistencia, restricciones que protegen invariantes, disparadores de transición e historial | Supabase PostgreSQL | 0002, 0004, 0006 |
-| Fotografías | Archivos de las fichas | Vercel Blob privado | 0009 |
+| Fotografías | Archivos de las fichas y, con el prefijo `travel-log/`, de la bitácora; cuotas separadas (D-216) | Vercel Blob privado | 0009, 0019, 0020 |
+| Mapa (`src/miniapp/map`) | Pantalla del mapa con marcadores de `listMapMarkers`, ventana con nombre, municipio y enlace de Google Maps (D-219), atribución de OpenStreetMap siempre visible y mensaje si las imágenes no cargan. Solo cliente (`next/dynamic`, `ssr: false`) | Leaflet 1.9.4, teselas de `tile.openstreetmap.org` | 0017 |
+| "Cerca de mí" (`src/miniapp/geo`) | Pedir permiso, leer la ubicación (`Telegram.WebApp.LocationManager` o `navigator.geolocation`) y ordenar por distancia en el dispositivo; la ubicación no se envía ni se guarda (D-213, D-221) | Función pura del semiverseno, sin librería | 0017 |
+| Servicios de la ampliación (`src/server/services`) | `travel-routes` (rutas viajeras, solo administrador escribe), recomendaciones y coordenadas dentro de `managed-listings`, `map-markers`, `travel-log` (bitácora y sus fotos, solo la dueña) | TypeScript, Kysely | 0018, 0019, 0021 |
 
 ## Modelo de datos
 Todas las tablas están en el esquema `app`, que no se expone en la Data API, con RLS activo y una política solo para el rol `eje_app` (ADR 0006). Las claves primarias son `uuid` salvo indicación. Las fechas son `timestamptz` en UTC y se muestran en America/Bogota.
@@ -96,6 +105,15 @@ erDiagram
   information_requests ||--o{ information_request_replies : "respuestas"
   information_requests ||--o{ information_request_status_events : "historial"
   privacy_notice_versions ||--o{ consent_events : "versión aceptada o revocada"
+  listing_versions ||--o{ listing_version_recommendations : "recomienda (máx. 10)"
+  listings ||--o{ listing_version_recommendations : "es recomendada"
+  travel_routes ||--o{ travel_route_stops : "paradas en orden (2 a 10 al guardar)"
+  listings ||--o{ travel_route_stops : "es parada"
+  municipalities ||--o{ travel_routes : "opcional"
+  accounts ||--o{ travel_log_entries : "bitácora (CASCADE)"
+  listings ||--o{ travel_log_entries : "lugar conocido"
+  travel_log_entries ||--o{ travel_log_photos : "fotos privadas (máx. 5)"
+  travel_log_entries ||--o{ travel_log_photo_uploads : "subidas en curso"
 ```
 
 ### Entidades
@@ -124,11 +142,28 @@ erDiagram
 | `rate_limit_counters` | `account_id` (FK `accounts`, `ON DELETE CASCADE`), `action`, `window_start`, `count` | PK `(account_id, action, window_start)`. Sin IP ni ID de Telegram: solo cuentan personas que aceptaron el aviso (D-008, D-039) | ADR 0006 |
 | `retention_settings` | `id` (único), `deadline` (date, 2027-01-31), `executed_at` | Lo lee la función de eliminación, que se ejecuta una sola vez | D-021, D-043; ADR 0007 |
 
+Ampliación del visitante (ADR 0018 a 0021). Columnas nuevas y tablas nuevas; ninguna columna existente cambia:
+
+| Entidad | Campos principales | Restricciones que protegen invariantes | Fuente |
+| --- | --- | --- | --- |
+| `listing_versions` (columnas nuevas) | `latitude`, `longitude` (`double precision`, nulas) | CHECK de rango -90 a 90 y -180 a 180 (también rechaza `NaN` e infinitos); CHECK de las dos o ninguna (Inferido). Viven en la versión: el borrador no cambia la publicada (invariante 3). El enlace de Maps sigue obligatorio (D-003) | F046; D-212, D-227 |
+| `privacy_notice_versions` (fila nueva) | Versión "2026-11-v4" con los textos de D-229, cargada con `pnpm notice:publish` | La misma regla de una sola `is_current`; sin cambios de esquema | F039; D-215, D-229, D-235 |
+| `listing_version_recommendations` | `version_id` (FK `CASCADE`), `position`, `recommended_listing_id` (FK `listings`, `CASCADE`) | PK `(version_id, position)`; CHECK `position BETWEEN 1 AND 10` (D-210); único `(version_id, recommended_listing_id)`; disparador al insertar: versión `draft` de ficha de prestador, ficha recomendada distinta de la propia y con versión `published`. Se copian al crear el borrador | F043 a F045; D-210 |
+| `travel_routes` | `id`, `name` (≤ 100), `name_normalized` (único), `description` (≤ 1500), `municipality_id` (nulo), `created_by_account_id`, `updated_by_account_id` (FK `SET NULL`), `created_at`, `updated_at` | CHECK de longitudes (D-222). Sin borrado desde la API (D-226): `eje_app` sin `DELETE`. Cada cambio deja `audit_events` | F040, F041; D-211, D-222, D-226 |
+| `travel_route_stops` | `travel_route_id` (FK `CASCADE`), `position`, `listing_id` (FK `listings`, `CASCADE`) | PK `(travel_route_id, position)`; CHECK `position BETWEEN 1 AND 10`; único `(travel_route_id, listing_id)`; disparador: ficha con versión `published`. El mínimo de 2 lo exige `app.save_travel_route(...)` al guardar, no la tabla (D-234) | F040 a F042, F054; D-220, D-234 |
+| `travel_log_entries` | `id`, `account_id` (FK `CASCADE`), `listing_id` (FK `CASCADE`), `marked_on` (`date`, por defecto el día en America/Bogota; sin privilegio de columna para `eje_app`), `created_at` | Único `(account_id, listing_id)`; disparador: ficha con versión `published` (D-214). Sin máximo de lugares (D-227) | F049; D-214, D-231 |
+| `travel_log_photos` | `id`, `entry_id` (FK `CASCADE`), `blob_pathname` (único, prefijo `travel-log/`), `content_type`, `size_bytes` (1 a 5 000 000), `position`, `created_at` | Disparador con bloqueo de la entrada: máximo 5 por lugar (D-214). Sin `telegram_file_id`: no se envían a Telegram | F050 a F053; D-214 |
+| `travel_log_photo_uploads` | `id`, `entry_id` (FK `CASCADE`), `pathname`, `declared_size`, `content_type`, `expires_at`, `registered_at` | Cuenta para la cuota de la bitácora mientras no vence (ADR 0020) | F050, F052; D-216 |
+| `rate_limit_counters` (acción nueva) | `travel_log_photo_upload` | Mismo esquema; valor por defecto en el Pendiente 6 | ADR 0006 |
+
 Relaciones clave y por qué (guía de agentes, architect):
 - **Prestador, negocio y ficha son distintos.** El prestador es una cuenta con permiso `provider`, el negocio es la unidad de separación y la ficha es el contenido (ADR 0004).
 - **La versión publicada y la versión pendiente coexisten.** Editar nunca sobrescribe la versión publicada: crea o actualiza una versión `draft` (ADR 0004).
 - **Atractivos sin negocio.** Los registra el administrador, se publican sin validación y no reciben solicitudes (D-005; regla aprobada en D-044).
 - **Administrador y prestador no coexisten** en el mismo ID de Telegram (D-038, confirmada por D-047; ADR 0005).
+- **Recomendaciones y coordenadas son contenido de la versión**, no de la ficha: pasan por la aprobación como el resto (D-210, D-212; ADR 0018).
+- **La ruta viajera no es una ficha:** no tiene negocio, ni versiones, ni aprobación; la escribe solo el administrador (D-211; ADR 0018).
+- **La bitácora pertenece a la cuenta, no al negocio:** cualquier persona con el aviso vigente tiene la suya, incluidos prestadores y administradores, y nadie más la ve (D-214; ADR 0019).
 - **El directorio gastronómico sale de dos marcas en las listas cerradas:** tipos de establecimiento restaurante y café (D-040) y el tipo de experiencia gastronómica sembrado, "Sabores de Caldas" (D-048, D-052). Ninguna ficha lleva una marca propia (ADR 0004).
 
 ## Autenticación, roles y autorización
@@ -157,6 +192,11 @@ Detalle en ADR 0003.
 | Municipios, categorías y tipos | No | No | Leer | Leer | Leer | Crear y editar en la Mini App (D-041) |
 | Crear atractivos y sus fotos | No | No | No | No | No | Sí |
 | Aprobar o rechazar fichas; historial | No | No | No | No | No | Sí |
+| Ver rutas viajeras, recomendaciones publicadas y el mapa (incluido "Cerca de mí") | No (aviso) | No (aviso v4) | Sí | Sí | Sí | Sí |
+| Crear y editar rutas viajeras (sin eliminar, D-226) | No | No | No | No | No | Sí |
+| Recomendaciones y coordenadas de fichas de prestador (con aprobación) | No | No | No | No | Solo de sus negocios | No (las ve al revisar) |
+| Coordenadas de atractivos (sin validación) | No | No | No | No | No | Sí |
+| Bitácora: agregar, ver y quitar lugares; subir y quitar fotos | No | No | Solo la propia | Solo la propia | Solo la propia | Solo la propia (no ve las de otros, aviso, apartado 4) |
 
 La extensión `x-roles` de cada operación en `api/openapi.yaml` es la referencia por endpoint (`public`, `telegram_user`, `account_holder`, `consented_user`, `provider`, `admin`). `x-ownership` describe la verificación de negocio.
 
@@ -179,6 +219,10 @@ Detalle en ADR 0005 y ADR 0006.
 | Límites de intentos (ADR 0006) | Contadores en PostgreSQL **solo por cuenta** (`provider_registration`, `information_request`, `photo_upload`, `bot_update`). Quien no aceptó el aviso no tiene contador: está acotado por diseño (solo puede ver el aviso y aceptar) y por la mitigación DDoS de Vercel, disponible en todos los planes |
 | Cabeceras, CORS y CSRF | CSP con `frame-ancestors` de Telegram, `nosniff`, `no-referrer` y HSTS; sin CORS (mismo origen); sin cookies, y por tanto sin CSRF |
 | Base de datos no expuesta | Esquema `app` fuera de la Data API, Data API desactivada, RLS con política solo para `eje_app`; las claves `anon` y `service_role` no se usan |
+| Bitácora privada (RNF-026; D-214) | Operaciones bajo `/api/v1/me/travel-log`, filtro `account_id = actor` en el servicio, 403 sin revelar existencia, sin excepción para administradores; fotos en Blob privado con URL firmada solo para la dueña; ningún esquema público lee la bitácora (ADR 0019) |
+| Ubicación solo en el dispositivo (RNF-025; D-213) | Ninguna operación recibe coordenadas de la persona; `listMapMarkers` no acepta parámetros; la ubicación no se guarda en almacenamiento del navegador ni de Telegram, ni en registros (ADR 0017) |
+| OpenStreetMap (D-223; RNF-027) | CSP `img-src https://tile.openstreetmap.org`; solo las imágenes del mapa envían el origen como `Referer` (`referrerPolicy: strict-origin`, exigido por la política de teselas; Pendiente 9); atribución visible; sin precarga ni uso sin conexión (ADR 0017) |
+| Borrado de la bitácora al revocar (RNF-028) | Cascada en la base dentro de la transacción de revocación y borrado de los archivos en Blob antes de responder, con el mantenimiento como respaldo (ADR 0021) |
 
 ### Mecanismo de cada invariante en el backend
 | Invariante (CLAUDE.md) | Servicio y API | Base de datos | Verificación (QA) |
@@ -191,6 +235,13 @@ Detalle en ADR 0005 y ADR 0006.
 | 6. Funciona sola | Sin integraciones con otros aplicativos | — | Demostración completa con los componentes propios |
 | 7. Ley 1581; aviso antes de recolectar; identidad no visible | 403 `consent_required` incluso para explorar (D-039); esquemas sin identidad; revocación transaccional | Sin cuenta no hay aceptación; contadores solo por cuenta; número cifrado y sellado; prueba sin identificador (D-036) | F001, F027, F034 a F037 |
 | 8. Confirmación previa | `confirmed: true` obligatorio | — | Pasos de cancelación en F003, F006, F034, F036 |
+
+Ampliación (ADR 0018 a 0021):
+- **Invariante 1:** las rutas viajeras solo las escribe `admin` (F041). Las recomendaciones solo las escribe el dueño del negocio, por `saveListingDraft` (F045). La bitácora solo la toca su dueña (F051).
+- **Invariante 2:** recomendaciones y coordenadas de prestador entran por el mismo filtro de negocio (F045).
+- **Invariante 3:** coordenadas y recomendaciones viven en la versión; el mapa, el detalle, las rutas, las recomendaciones y la bitácora solo muestran fichas con versión `published` (disparadores de inserción y lecturas públicas; F042, F044, F046, F047).
+- **Invariante 7:** se aplica el aviso v4 antes de cualquier uso (F039); la ubicación no sale del dispositivo (F048); la bitácora es privada y se borra al revocar y el 31 de enero de 2027 (F051, F053, F054).
+- **Invariante 8:** `confirmed: true` en `createTravelRoute`, `updateTravelRoute`, `setAttractionCoordinates`, `removeTravelLogEntry` y `removeTravelLogPhoto`.
 
 ## Publicación
 Detalle en ADR 0012 y ADR 0010.
@@ -217,7 +268,9 @@ Los datos se guardan y procesan fuera de Colombia. El aviso aprobado menciona la
 | --- | --- | --- |
 | Fotos por versión de ficha | 10 | Subir 11 fotos (F020, paso 3) |
 | Tamaño por foto | 5 000 000 bytes | Subir una foto de más de 5 MB |
-| Cuota global del almacén | 900 000 000 bytes en producción, configurable por entorno | En vista previa, bajar `BLOB_STORAGE_QUOTA_BYTES` y subir hasta superarla |
+| Cuota de fotos de fichas (D-216, sustituye los 900 MB de D-042) | 600 000 000 bytes en producción, configurable por entorno | En vista previa, bajar `BLOB_STORAGE_QUOTA_BYTES` y subir hasta superarla (F052) |
+| Cuota de la bitácora (D-216) | 300 000 000 bytes en producción, configurable por entorno; sin cuota por persona (D-227) | Bajar `BLOB_TRAVEL_LOG_QUOTA_BYTES` (variable nueva) y subir hasta superarla; la otra cuota no cambia (F052) |
+| Fotos por lugar de la bitácora | 5, de hasta 5 000 000 bytes cada una (D-214) | Subir una sexta y una de más de 5 MB (F050) |
 | Total por ficha | 2 GB, como regla de respaldo | No se alcanza con fotos reales (máximo 50 MB por ficha); lo cubre una prueba de integración con tamaños sintéticos |
 
 Mecanismo de subida (ADR 0009): la Mini App pide una URL firmada `PUT` al backend (`createPhotoUpload`), que comprueba permisos y límites; sube el archivo directamente a Blob; y lo registra (`registerPhoto`). En ese momento el backend verifica el tamaño real y la firma de imagen y vuelve a comprobar los límites con bloqueo.
@@ -236,6 +289,9 @@ Mecanismo de subida (ADR 0009): la Mini App pide una URL firmada `PUT` al backen
 - **Bot:** cada error de dominio tiene un texto en español (`src/bot/texts/es.ts`). Ante una entrada inválida se repite solo el paso (HU-027). Ante un error del sistema responde "Ocurrió un error. Intenta de nuevo en unos minutos.", sin detalles técnicos ni datos personales. `/cancelar` y el botón "Cancelar" están en todo formulario.
 - **Mini App:** muestra `detail` y marca los campos de `errors[]`. Si `initData` venció (401), pide reabrir la Mini App desde el bot (M12).
 - **Registros técnicos:** sin tipo ni número de documento de identidad, sin `initData`, sin textos de solicitudes ni mensajes y sin datos de la sesión. Se registran el identificador interno de la cuenta, el código de error y un identificador de correlación.
+- **Bitácora:** entrada ajena o inexistente, 403 `forbidden`; foto inexistente en una entrada propia, 404 `not_found`; lugar repetido, 409 `duplicate`; ficha no publicada, 422 con `field: listingId`.
+- **Rutas viajeras y recomendaciones:** errores por elemento en `errors[]` (`stopListingIds[n]`, `recommendedListingIds[n]`) con los códigos `not_published`, `not_found`, `self_reference` y `duplicate_item`; nombre de ruta repetido, 409 `duplicate`.
+- **Mapa:** si las imágenes de OpenStreetMap no cargan, la Mini App muestra un mensaje en español y la lista de "Cerca de mí" sigue disponible (RNF-027; ADR 0017).
 - **Fallos de proveedores:** Telegram, con la bandeja de salida que registra el intento fallido sin reintentarlo (ADR 0007 y 0008; D-093, D-201); Blob, borrando el archivo si el registro falla, con la tarea diaria limpiando lo que quede sin referencia; base de datos, revirtiendo la transacción completa.
 
 ## Tareas programadas y en segundo plano
@@ -244,6 +300,10 @@ Mecanismo de subida (ADR 0009): la Mini App pide una URL firmada `PUT` al backen
 | Envío de mensajes de una operación | Inmediatamente después de responder (`after()`) | Envía las filas de `notification_outbox` creadas por la operación | ADR 0007; HU-025, HU-026, D-019, D-029 |
 | Mantenimiento (`runMaintenanceJob`) | Diario, `0 8 * * *` UTC (3:00 a 3:59 en Bogotá) | Solo borra de Blob los archivos que ninguna fila de `listing_photos` referencia y conserva los de subidas vigentes (`photo_uploads` sin `registered_at` y con `expires_at` posterior a la ejecución). No toca la base de datos. Queda fuera de esta etapa limpiar filas de `photo_uploads`, `rate_limit_counters`, `bot_sessions` (formularios vencidos o abandonados), `processed_updates` y `notification_outbox`; se conservan hasta la revocación de la cuenta o la eliminación del 31 de enero de 2027, dentro de sus alcances | ADR 0007, 0009, 0015; D-197, D-202 |
 | Eliminación de datos (`runRetentionJob`) | Diario, `0 5 * * *` UTC (0:00 a 0:59 en Bogotá). Actúa una sola vez, el 31 de enero de 2027 o el primer día siguiente en que se ejecute | `app.purge_personal_data()` borra en una transacción cuentas, permisos, sesiones, contadores, consentimientos, registros, solicitudes con sus respuestas e historial, auditoría, historial de fichas, bandeja de salida, `processed_updates` y fichas de prestadores con sus versiones, fotos, `photo_uploads` y negocios. Conserva municipios, listas cerradas, atractivos (con sus versiones, fotos y `photo_uploads`, responsables en nulo) y el aviso. Marca `executed_at`. Las fotos borradas de Blob las elimina el mantenimiento. `app.purge_personal_data()` es un envoltorio sin parámetros (`SECURITY DEFINER`; `eje_app` solo `EXECUTE`) que llama a `app.purge_personal_data_at(p_now timestamptz)`, que contiene la lógica y solo puede ejecutar el propietario (sin `EXECUTE` para `eje_app`), de modo que la aplicación no puede inyectar la fecha | D-021, D-043, D-198, D-199; RNF-021; ADR 0007 |
+
+Cambios de la ampliación (ADR 0021):
+- **Mantenimiento (F050):** también considera referenciados los archivos de `travel_log_photos` y las subidas vigentes de `travel_log_photo_uploads`. Sin este cambio, la tarea diaria borraría todas las fotos de la bitácora, porque hoy solo mira `listing_photos` (`src/server/jobs/maintenance.ts`). Sigue sin tocar la base (D-197).
+- **Eliminación (F054):** `app.purge_personal_data_at` borra además, al principio, `travel_log_photo_uploads`, `travel_log_photos`, `travel_log_entries` y las paradas de rutas viajeras que son fichas de prestadores. Conserva `travel_routes` con las paradas de atractivos en su orden, aunque queden con menos de 2 (D-220, D-234), y deja en nulo sus responsables. Los archivos de la bitácora los borra el mantenimiento.
 
 Nota (D-202): se retiró de esta tabla la fila "Reintento de mensajes" (`0 11 * * *` UTC), que contradecía D-093, D-197 y D-201; no hay tarea de reintento de la bandeja de salida.
 
@@ -266,6 +326,8 @@ src/
   shared/api/schema.d.ts          generado desde api/openapi.yaml
   shared/api/client.ts            cliente openapi-fetch de la Mini App
   miniapp/                        componentes de la Mini App
+    map/                          mapa con Leaflet (solo cliente; URL de teselas en config.ts, ADR 0017)
+    geo/                          distancia del semiverseno para "Cerca de mí", sin red
 supabase/
   config.toml
   migrations/                     SQL: tablas, restricciones, disparadores, roles, RLS, purge_personal_data
@@ -286,6 +348,8 @@ Versiones y alternativas en la ADR 0014 (aprobada en D-044 y revisada por D-062,
 - **Migraciones:** en local se aplican con `psql` desde `supabase/migrations/`, sin `supabase db reset`. La CLI de Supabase se usa solo para `migration new` y `db push`.
 - **Variables y bases:** las variables solo locales y el ciclo de vida de las bases de desarrollo y de prueba están en la ADR 0014.
 - **TypeScript 5.x (D-062):** openapi-typescript 7.13.0 exige `^5.x`.
+- **Mapa (F047, ADR 0017):** dependencia `leaflet` 1.9.4 y, de desarrollo, `@types/leaflet` 1.9.x. No se usa `react-leaflet` ni las versiones 2.0 en `alpha` o `beta`.
+- **Variable nueva (ADR 0020):** `BLOB_TRAVEL_LOG_QUOTA_BYTES` (300 000 000 en producción), en `.env.example` sin valor y en la validación de `src/server/config`. `BLOB_STORAGE_QUOTA_BYTES` pasa a 600 000 000 en producción y en su valor por defecto.
 
 | Para qué | Herramienta | Comando |
 | --- | --- | --- |
@@ -355,6 +419,24 @@ Canal según D-002: el bot lleva privacidad, registro, exploración, solicitudes
 | M11 | Mini App | Categorías, tipos de experiencia y tipos de establecimiento (administrador; D-041) |
 | M12 | Mini App | Mensajes de error y de sesión vencida |
 
+Cambios de D-206 y de la ampliación (D-218). Las filas de arriba no se editan; estas notas mandan sobre ellas:
+- **M02:** inicio según el rol, con barra de navegación inferior y contadores, **sin** "Revocar mi autorización" ni la frase de D-023, que pasan a M13 (D-206, D-224).
+- **B02, B15:** agregan los botones "Rutas viajeras" (abre B22) y el del mapa, que abre M14 en la Mini App (nombre del botón y lugar, Inferido; F047, paso 1).
+- **B16:** agrega un botón por cada recomendación publicada, en su orden (F044), y "Agregar a mi bitácora" (F049; nombre Inferido).
+- **B03 y M03:** la confirmación de revocación por rol menciona el borrado de la bitácora con sus fotos (D-232; texto en el contrato de F053).
+- **M05:** el formulario por pasos de D-206 agrega coordenadas (opcionales) y recomendaciones (hasta 10) dentro del paso "Información" (Inferido; Pendiente 11). M09 agrega coordenadas; M08 de un atractivo permite cambiarlas (`setAttractionCoordinates`).
+
+| Id | Canal | Pantalla |
+| --- | --- | --- |
+| B22 | Bot | Rutas viajeras: lista como botones, detalle con nombre, descripción, municipio si lo tiene y paradas numeradas como botones que abren B16 con "Volver a la ruta" (F042) |
+| B23 | Bot | Resultado de "Agregar a mi bitácora": agregado, ya estaba, o aviso v4 si falta aceptarlo (F049) |
+| M13 | Mini App | Pestaña Cuenta (D-206): nombre de Telegram, rol, estado del registro, versión y fecha del aviso aceptado con opción de leerlo, y "Revocar mi autorización" con la frase de D-023. Sin ID de Telegram ni número de identidad |
+| M14 | Mini App | Mapa de OpenStreetMap con un marcador por ficha publicada con coordenadas; ventana con nombre, municipio y enlace de Google Maps, sin detalle (D-219); atribución visible; mensaje si no cargan las imágenes; botón "Cerca de mí" |
+| M15 | Mini App | "Cerca de mí": pedido de permiso, mensaje si se niega y lista ordenada por distancia, sin radio y sin mover el mapa (D-221, D-227) |
+| M16 | Mini App | Rutas viajeras del administrador: lista y formulario con nombre, descripción, municipio opcional, selector de paradas publicadas, orden y confirmación; sin opción de eliminar (D-226) |
+| M17 | Mini App | Mi bitácora: lugares con nombre, municipio, fecha y número de fotos; quitar con confirmación; mensaje con la bitácora vacía (F049) |
+| M18 | Mini App | Fotos de un lugar de la bitácora: subir con el recordatorio de D-233 junto al botón, ver los límites restantes y quitar con confirmación (F050) |
+
 ## Trazabilidad
 El bot no llama a la API por HTTP: usa el mismo servicio que el endpoint indicado (ADR 0001). Las funcionalidades retiradas por D-030 (F019, F025 y F026) no aparecen.
 
@@ -395,6 +477,38 @@ El bot no llama a la API por HTTP: usa el mismo servicio que el endpoint indicad
 | F033 Solicitudes solo para el prestador del negocio | `information_requests` | `getInformationRequest`, `changeInformationRequestStatus` (403 para otros) | B13 |
 | F037 Efectos de revocar sobre solicitudes y fichas | `information_requests`, `notification_outbox`, `businesses`, `listing_versions` | `revokeMyAuthorization`, `getPublishedListing` (`acceptsRequests=false`), `createInformationRequest` (409) | B03, B16, B20 |
 | F038 Eliminación de datos del 31 de enero de 2027 (RNF-021) | Todas las del alcance de D-043, `retention_settings` | `runRetentionJob`, `runMaintenanceJob` (borra de Blob las fotos de las fichas eliminadas) | Vercel Cron; `pnpm purge:dry-run`, `pnpm purge:run` (sin pantalla) |
+| F039 Aviso "2026-11-v4" (prioridad 13) | `privacy_notice_versions` (fila nueva), `accounts`, `consent_events` | `getCurrentPrivacyNotice`, `acceptPrivacyNotice`, `getMe` (sin cambios de esquema); reparto en 3 mensajes del bot verificado en el contrato (D-235) | B01, B02, M01, M13 |
+| F040 Ruta viajera del administrador (14) | `travel_routes`, `travel_route_stops`, `audit_events` | `createTravelRoute`, `updateTravelRoute`, `listTravelRoutes`, `getTravelRoute`, `listPublishedListings` (selector de paradas) | M16 |
+| F041 Solo el administrador escribe rutas (14) | `travel_routes`, `travel_route_stops` | `createTravelRoute`, `updateTravelRoute` (401, 403, 422) | M16 |
+| F042 Rutas viajeras en el bot (14) | `travel_routes`, `travel_route_stops`, `listing_versions` | `listTravelRoutes`, `getTravelRoute`, `getPublishedListing` | B15, B22, B16 |
+| F043 Recomendaciones del prestador (15) | `listing_version_recommendations`, `listing_versions`, `listing_status_events` | `saveListingDraft`, `submitListingForReview`, `getManagedListing`, `getReview`, `approveListingVersion`, `rejectListingVersion`, `listPublishedListings` (selector) | M05, M07, M08, B10 |
+| F044 Recomendaciones en el detalle del bot (15) | `listing_version_recommendations`, `listing_versions` | `getPublishedListing` (`recommendations`) | B16 |
+| F045 Validación de recomendaciones (15) | `listing_version_recommendations`, `businesses` | `saveListingDraft` (403 de otro negocio, 422 por más de 10, no publicadas o inexistentes) | — |
+| F046 Coordenadas (16) | `listing_versions` (`latitude`, `longitude`), `audit_events` | `saveListingDraft`, `submitListingForReview`, `getReview`, `approveListingVersion`, `createListing` (atractivo), `setAttractionCoordinates` | M05, M08, M09, B10 |
+| F047 Mapa (17) | `listing_versions`, `municipalities` | `listMapMarkers`; imágenes de `tile.openstreetmap.org` fuera de la API | B02 o B15 (botón), M14 |
+| F048 Cerca de mí (18) | Ninguna (la ubicación no se guarda) | `listMapMarkers` (sin parámetros); cálculo en el dispositivo | M14, M15 |
+| F049 Bitácora: agregar, ver y quitar lugares (19) | `travel_log_entries` | `addTravelLogEntry`, `getMyTravelLog`, `removeTravelLogEntry` | B16, B23, M17 |
+| F050 Fotos de la bitácora (20) | `travel_log_photos`, `travel_log_photo_uploads`, `rate_limit_counters` | `createTravelLogPhotoUpload`, `registerTravelLogPhoto`, `getTravelLogEntry`, `removeTravelLogPhoto`; cambio de `runMaintenanceJob` | M18 |
+| F051 Bitácora privada (20) | `travel_log_entries`, `travel_log_photos` | Todas las de bitácora con identidad ajena: 403; URL de Blob sin firma no da acceso | — |
+| F052 Cuotas separadas (20) | `listing_photos`, `photo_uploads`, `travel_log_photos`, `travel_log_photo_uploads` | `createPhotoUpload`, `registerPhoto`, `createTravelLogPhotoUpload`, `registerTravelLogPhoto` (409 `storage_quota_exceeded`) | M06, M18 |
+| F053 Revocar borra la bitácora (20) | `travel_log_*`, `accounts`, `consent_events` | `revokeMyAuthorization` (incluye el borrado en Blob), `revokeRole` (no la toca) | B02, B03, M03, M13 |
+| F054 Eliminación con bitácora y rutas (20) | `travel_log_*`, `travel_route_stops`, `travel_routes`, `retention_settings` | `runRetentionJob`, `runMaintenanceJob` | Vercel Cron; `pnpm purge:run` (sin pantalla) |
+
+### Orden y dependencias de la ampliación
+Prioridades de D-217 y D-225; recorte de D-228 (primero F049 a F054 y después F048).
+
+| Cadena | Funcionalidades | Depende de (ya construidas, salvo indicación) | Independiente de |
+| --- | --- | --- | --- |
+| Aviso | F039 | F001, F036 | Todas las demás cadenas en código; F048 y F049 la exigen en sus pasos |
+| Rutas viajeras | F040 → F041, F042 | F009, F012, F014, F023 | Recomendaciones, coordenadas y mapa, bitácora |
+| Recomendaciones | F043 → F044, F045 | F015, F016, F023 | Rutas, mapa y bitácora |
+| Coordenadas y mapa | F046 → F047 → F048 | F012, F015, F036; F048 también F039 | Rutas, bitácora |
+| Bitácora | F049 → F050 → F051, F052, F053 → F054 | F020, F023, F035, F036, F038, F039; F054 también F040 | Recomendaciones, coordenadas y mapa |
+
+Notas de construcción:
+- F043 y F046 cambian los mismos módulos (`ListingContentInput`, `saveListingDraft`, copia del borrador, `getReview`): son independientes en el producto, pero conviene hacerlas una después de la otra.
+- La migración de F050 debe incluir el cambio del mantenimiento antes de subir la primera foto real (ADR 0019).
+- Cada funcionalidad agrega su migración; las guardas de pruebas que fijan la lista de migraciones o el contenido de `api/openapi.yaml` (ver "Riesgos técnicos") necesitan autorización de la usuaria para editarse.
 
 ## Riesgos técnicos
 | Riesgo | Impacto | Mitigación |
@@ -418,6 +532,17 @@ El bot no llama a la API por HTTP: usa el mismo servicio que el endpoint indicad
 | La base local (PostgreSQL 17 de Homebrew, D-063) no replica el pooler, el SSL ni los roles internos de Supabase | Un error que solo aparece en la nube no se detecta en local | Roles de Supabase simulados por `supabase/local/bootstrap.sql`; misma versión mayor; cada migración va primero al proyecto de desarrollo (`pnpm db:push`); pruebas contra el pooler de desarrollo (ADR 0014) |
 | Que `supabase db push --db-url` funcione sin Docker es Inferido (respuesta de un mantenedor de la CLI; la documentación solo dice que `db diff`, `db pull` y `db dump` necesitan Docker) | No se podría migrar la nube con la CLI | Comprobarlo con el primer `db push` al proyecto de desarrollo; si falla, `db:push` pasa a ser un script con `psql` sobre el mismo historial, sin cambiar el nombre del comando |
 | La versión real de los dos proyectos de Supabase no está comprobada | Si fueran de la versión 15, la local (17) no coincidiría | Pendiente 7: ejecutar `SHOW server_version;` en cada proyecto y, si no es 17, cambiar la fórmula de Homebrew y `major_version` de `supabase/config.toml` |
+| La tarea de mantenimiento borra los archivos de Blob que no están en `listing_photos` | Sin cambio, borraría cada día todas las fotos de la bitácora | El cambio del mantenimiento es parte de F050 y tiene prueba propia (ADR 0019, 0021) |
+| El cambio de `api/openapi.yaml` a 0.4.0 rompe las guardas que exigen que no cambie: `tests/integration/experience-type-filter.test.ts` (criterio 20), `information-request-db.test.ts` (criterio 24) y `review-database.test.ts` (criterio 27) | `pnpm test:integration` falla desde este commit | Autorización de la usuaria para ajustarlas, como en D-202 |
+| `src/shared/api/schema.d.ts` queda desfasado del contrato | `pnpm api:check`, y con él `./init.sh`, falla hasta regenerarlo | El developer ejecuta `pnpm api:types` al inicio de la primera funcionalidad de la ampliación (el architect no escribe en `src`) |
+| `tests/integration/listing-edit-published.test.ts` (criterio 12) rechaza operaciones con `remove` o `delete` salvo `removePhoto` | Falla con `removeTravelLogEntry` y `removeTravelLogPhoto` | Autorizar el ajuste para admitir operaciones de la bitácora, que no son de fichas |
+| Las pruebas de cobertura cuentan operaciones con ruta (`init-data-coverage`: 43; `role-routes-structure`: 14 de administrador, 31 y 32 casos) | Fallan cuando se crean las rutas nuevas | Cada funcionalidad agrega sus operaciones a `PROTECTED_OPERATIONS` y a la matriz de roles, con autorización |
+| Guardas sobre la lista de migraciones (D-197, D-198) y la función `app.purge_personal_data_at` | Fallan con cada migración nueva y con el cambio de F054 | Autorización por funcionalidad, como en D-197 y D-198 |
+| La política de teselas de OpenStreetMap exige `Referer` y el servicio puede bloquearse sin aviso | El mapa no carga | `referrerPolicy: strict-origin` solo en las imágenes del mapa (Pendiente 9); mensaje claro y el resto funciona (RNF-027) |
+| `LocationManager` y `navigator.geolocation` varían según el cliente de Telegram | "Cerca de mí" no obtiene la ubicación en algún cliente | Usar `LocationManager` si existe y `navigator.geolocation` si no; probar en iOS, Android y Desktop al inicio de F048 |
+| Sin cuota por persona en la bitácora (D-227) | Una sola persona puede agotar los 300 MB para todas | Límite de intentos de URLs de subida por cuenta; riesgo aceptado por D-227 |
+| Borrado en Blob después de confirmar la revocación | Si Blob falla, los archivos tardan hasta un día en borrarse (ya sin referencia ni URL firmada) | Mantenimiento diario como respaldo (ADR 0021) |
+| Capacidad: 16 funcionalidades hasta el 1 de diciembre de 2026 (D-208) | No terminar | Orden de D-217 y recorte de D-228 |
 | D-044 aprueba en bloque las reglas Inferidas del antiguo Pendiente 22, que incluía "un administrador también puede registrarse como prestador" | Contradecía D-038 | Resuelto por D-047: vale D-038. Sin cambios de diseño |
 
 ## Pendientes
@@ -434,7 +559,7 @@ Resueltos en la iteración 3 y retirados (la lista se renumeró):
 
 Equivalencia de la numeración anterior: antiguo 2 → 1, 3 → 2, 5 → 3, 6 → 4, 7 → 5 y 8 (valores no cubiertos por D-055) → 6.
 
-**Bloquea el cierre en QA:** ninguno.
+**Bloquea el cierre en QA:** ninguno de la lista 1 a 7. De la ampliación, el Pendiente 9 bloquea el cierre de F047.
 
 **Abiertos, no bloquean la construcción; cada uno lleva un valor por defecto que aplica el código hasta que la usuaria decida:**
 
@@ -458,3 +583,10 @@ Equivalencia de la numeración anterior: antiguo 2 → 1, 3 → 2, 5 → 3, 6 �
    - **Autenticación local:** por defecto, `trust` solo en `localhost`, como lo deja Homebrew. Así no hay contraseñas locales, y las URL locales de la ADR 0014 no llevan secretos (Inferido).
    - **Contraseña de `eje_app` en la nube:** la fija la responsable una vez por proyecto, fuera del repositorio, y solo queda en `DATABASE_URL` en Vercel. No va en ninguna migración (Inferido).
    - **Nombres de scripts y variables:** `db:bootstrap`, `db:migrate`, `db:seed`, `db:reset`, `db:test:clean`, `LOCAL_PG_SUPERUSER_URL`, `LOCAL_DB_NAME`, `LOCAL_DATABASE_MIGRATIONS_URL` y `PG_BIN`. Son propuesta del architect.
+
+**Ampliación del visitante (2026-11-25).** A13 a A17 quedan resueltos por D-231 a D-235 y no se listan. Los siguientes no bloquean la construcción; cada uno lleva un valor por defecto:
+
+8. **Valores Inferidos de la ampliación, para aprobar en conjunto:** "Revocar rol" no borra la bitácora; agregar a la bitácora no pide confirmación (quitar sí); un lugar repetido responde 409; `saveListingDraft` conserva coordenadas y recomendaciones si no llegan; `listMapMarkers` sin paginar; rutas en orden alfabético y bitácora del más reciente al más antiguo; nombre de ruta único; paradas y recomendaciones solo publicadas y sin repetir; límite de URLs de subida de la bitácora de 30 por hora por cuenta (`travel_log_photo_upload`).
+9. **OpenStreetMap (D-223; ADR 0017).** (a) Las imágenes del mapa envían el origen de la Mini App como `Referer`, sin ruta ni datos de la persona, porque la política de teselas lo exige; el paso 6 de F047 dice "sin datos de Eje Turismo" y el aviso, apartado 5, "tus datos de Eje Turismo". Recomendado: aceptar el origen como dato técnico que no es de la persona. (b) Texto de la atribución: recomendado "© OpenStreetMap contributors" enlazado a la página de derechos de autor, sin traducir, porque así lo da la OSMF; la traducción no está cubierta por las páginas consultadas. Bloquea el cierre en QA de F047.
+10. **Descripción de la ruta viajera.** D-222 fija el máximo pero no dice si es obligatoria. Por defecto, obligatoria (F040, paso 3, completa nombre y descripción).
+11. **Dónde van coordenadas, recomendaciones, mapa y bitácora en la Mini App.** Por defecto: coordenadas y recomendaciones dentro del paso "Información" del formulario de D-206, sin pasos nuevos; mapa y bitácora como entradas del inicio y de la barra inferior del visitante. Cambiar los pasos aprobados en D-206 lo decide la usuaria.

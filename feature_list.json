@@ -206,7 +206,7 @@
     "id": "F036",
     "category": "privacy",
     "priority": 1,
-    "description": "Quien entra primero por la Mini App ve el mismo aviso de privacidad y la misma declaración que en el bot antes de cualquier otro paso, y en la pantalla inicial de la Mini App encuentra la opción \"Revocar mi autorización\" con los mismos efectos que en el bot (D-018, D-025).",
+    "description": "Quien entra primero por la Mini App ve el mismo aviso de privacidad y la misma declaración que en el bot antes de cualquier otro paso, y en la pestaña Cuenta de la Mini App encuentra la opción \"Revocar mi autorización\" con los mismos efectos que en el bot (D-018, D-025; lugar, D-206, D-224; texto actualizado por D-236).",
     "stories": ["HU-001", "HU-030"],
     "depends_on": ["F034", "F005", "F009"],
     "steps": [
@@ -214,7 +214,7 @@
       "Pulsar \"No acepto\" y verificar que no queda guardado ningún dato de la cuenta (D-008)",
       "Abrir de nuevo la Mini App, aceptar y verificar que queda registrada la aceptación con fecha y hora en America/Bogota, canal Mini App y versión del aviso",
       "Abrir el bot con la misma cuenta y verificar que no se pide aceptar el aviso otra vez (Inferido)",
-      "En la pantalla inicial de la Mini App, verificar que aparece la opción \"Revocar mi autorización\" con la frase de D-023",
+      "En la pestaña Cuenta de la Mini App, verificar que aparece la opción \"Revocar mi autorización\" con la frase de D-023 (D-206, D-224)",
       "Elegir la opción, cancelar en la confirmación y verificar que no cambia nada",
       "Elegir la opción, confirmar y verificar los mismos efectos que en F034, con canal Mini App en la prueba de revocación",
       "Abrir de nuevo la Mini App y verificar que muestra el aviso antes de cualquier otro paso"
@@ -583,5 +583,292 @@
       "Ejecutar la tarea de nuevo y verificar que no cambia nada"
     ],
     "passes": true
+  },
+  {
+    "id": "F039",
+    "category": "privacy",
+    "priority": 13,
+    "description": "Al publicarse el aviso de privacidad \"2026-11-v4\" de docs/05-aviso-privacidad.md, con los textos aprobados por la usuaria (D-215, D-229): bitácora, ubicación, OpenStreetMap (D-223) y revocación en la pestaña Cuenta (D-224), quien había aceptado la versión \"2026-11-v3\" debe aceptarlo de nuevo en el bot o en la Mini App antes de cualquier otro paso (D-025, D-039). Que el aviso quepa en los 3 mensajes del bot (4096 caracteres cada uno, D-066, D-072) se verifica en el contrato; si no cabe, la usuaria aprueba el nuevo reparto (D-235).",
+    "stories": ["HU-031"],
+    "depends_on": ["F001", "F036"],
+    "steps": [
+      "Con una cuenta que aceptó la versión \"2026-11-v3\", publicar la versión \"2026-11-v4\" en el entorno de pruebas, enviar /start y verificar que el bot muestra el aviso nuevo antes de cualquier otra opción",
+      "Verificar que el aviso mostrado es el texto de docs/05-aviso-privacidad.md, versión \"2026-11-v4\", sin cambios de redacción: apartados 2, 3, 4, 5 (con OpenStreetMap), 9 (pestaña Cuenta) y 12 nuevos, y que la declaración del apartado 2.1 cita la versión \"2026-11-v4\" (D-223, D-224, D-229)",
+      "Verificar que cada uno de los 3 mensajes del aviso en el bot tiene como máximo 4096 caracteres (D-066, D-072; si no cabe, la usuaria aprueba el nuevo reparto en el contrato, D-235)",
+      "Pulsar \"No acepto\" y verificar que el bot no deja explorar, no muestra el menú y no guarda ningún dato nuevo (D-008, D-039)",
+      "Pulsar \"Acepto\" y verificar que la constancia registra fecha y hora, canal bot y versión \"2026-11-v4\", y que el bot muestra el menú",
+      "Con otra cuenta que aceptó la versión \"2026-11-v3\", abrir primero la Mini App y verificar que muestra el mismo aviso \"2026-11-v4\" y la misma declaración antes de cualquier otra pantalla, incluidos el mapa y la bitácora (D-025)",
+      "Aceptar en la Mini App y verificar que la constancia registra canal Mini App y versión \"2026-11-v4\", y que al abrir el bot no se pide aceptar otra vez",
+      "Verificar que \"Revocar mi autorización\" está en el inicio del bot y en la pestaña Cuenta de la Mini App, como dice el aviso, apartado 9 (D-206, D-224)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F040",
+    "category": "functional",
+    "priority": 14,
+    "description": "El administrador arma en la Mini App (D-218) una ruta viajera: itinerario con nombre de máximo 100 caracteres, descripción de máximo 1500, municipio no obligatorio y de 2 a 10 paradas en orden (D-211, D-222), cada una una ficha publicada de la plataforma (Inferido); la crea y la edita con confirmación, sin duplicados, con registro de fecha y responsable, y queda visible al visitante sin validación (Inferido por D-005). No hay opción para eliminarla (D-226).",
+    "stories": ["HU-032"],
+    "depends_on": ["F012", "F014", "F009"],
+    "steps": [
+      "Con una cuenta de administrador, abrir en la Mini App el formulario de ruta viajera, dejar vacío el nombre e intentar guardar; verificar que el sistema indica el campo y no guarda",
+      "Escribir un nombre de 101 caracteres y una descripción de 1501 e intentar guardar; verificar que el sistema indica cada error y no guarda (D-222)",
+      "Completar nombre y descripción, sin municipio, elegir una sola parada e intentar guardar; verificar que se rechaza porque el mínimo es 2 paradas (D-222)",
+      "Elegir como paradas un atractivo publicado y una ficha publicada de prestador, en ese orden, y confirmar sin municipio; verificar que la ruta queda guardada con las paradas en ese orden (municipio no obligatorio, D-222)",
+      "Verificar que el selector de paradas no ofrece fichas en borrador, pendiente ni rechazada ni permite escribir una parada libre (Inferido)",
+      "Intentar agregar como parada una ficha que ya está en la ruta y verificar que se rechaza (Inferido)",
+      "Editar la ruta, cambiar el orden de las paradas, agregar una tercera y confirmar; verificar que el nuevo orden queda guardado",
+      "Agregar paradas hasta 10, intentar una undécima y verificar que se rechaza con un mensaje claro (D-222)",
+      "Verificar que la Mini App no ofrece ninguna opción para eliminar la ruta (D-226)",
+      "Empezar a editar la ruta, cancelar antes de confirmar y verificar que no cambia nada (sección 3.12)",
+      "Intentar crear otra ruta con el mismo nombre y verificar que se rechaza como duplicado (Inferido)",
+      "Verificar que la creación y la edición quedan registradas con fecha y administrador responsable (sección 3.12)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F041",
+    "category": "security",
+    "priority": 14,
+    "description": "Solo un administrador crea o edita rutas viajeras: el backend rechaza las peticiones sin sesión, de visitantes y de prestadores, las que no cumplen los límites de D-222 y las paradas que no son fichas publicadas (D-211, D-222; secciones 3.11 y 3.16; paradas publicadas, Inferido).",
+    "stories": ["HU-032"],
+    "depends_on": ["F040"],
+    "steps": [
+      "Sin sesión (sin datos de inicio de Telegram o con datos alterados), pedir al backend crear una ruta viajera y verificar que responde no autenticado",
+      "Con la identidad de una cuenta sin rol que aceptó el aviso, pedir al backend crear y editar una ruta y verificar que responde acceso denegado",
+      "Con la identidad de un prestador autorizado, pedir al backend crear y editar una ruta y verificar que responde acceso denegado",
+      "Con la identidad de un administrador, enviar al backend una ruta con una parada que es una ficha en borrador y otra con un identificador inexistente, y verificar que ambas se rechazan (Inferido)",
+      "Con la identidad de un administrador, enviar directamente al backend una ruta con nombre de 101 caracteres, otra con descripción de 1501, otra con 1 parada y otra con 11, y verificar que todas se rechazan (D-222)",
+      "Verificar que ninguna de las peticiones rechazadas creó ni cambió rutas"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F042",
+    "category": "functional",
+    "priority": 14,
+    "description": "El visitante consulta en el bot (D-218) las rutas viajeras: elige \"Rutas viajeras\" en la exploración, abre una ruta, ve su nombre, su descripción, su municipio si lo tiene y las paradas numeradas en orden, y abre el detalle publicado de cada parada (D-211, D-222; botón, municipio visible y navegación Inferido).",
+    "stories": ["HU-033"],
+    "depends_on": ["F040", "F023"],
+    "steps": [
+      "Sin rutas viajeras creadas, con una cuenta sin rol que aceptó el aviso, elegir \"Rutas viajeras\" en el bot y verificar que informa que no hay rutas y ofrece volver",
+      "Con la ruta de F040, elegir \"Rutas viajeras\" y verificar que aparece como botón",
+      "Abrir la ruta y verificar que muestra nombre, descripción y las paradas numeradas en el orden fijado por el administrador; en una ruta con municipio, verificar que lo muestra, y en una sin municipio, que no muestra un campo vacío (D-222; Inferido)",
+      "Pulsar una parada y verificar que abre el detalle publicado de la ficha con fotos, horarios, contacto y ubicación, y un botón para volver a la ruta (Inferido)",
+      "Dejar una parada con una versión pendiente y verificar que el visitante ve la versión publicada (sección 3.3)",
+      "Verificar que la opción \"Rutas viajeras\" es distinta de \"Rutas y experiencias\" de F024 y que esta sigue funcionando igual (Inferido)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F043",
+    "category": "functional",
+    "priority": 15,
+    "description": "El prestador agrega en la Mini App (D-218) hasta 10 recomendaciones de lugares publicados de la plataforma a su ficha; la recomendación es parte de la ficha y pasa por la aprobación del administrador, que la ve al revisar en el bot; al editar una ficha publicada, el visitante ve las recomendaciones anteriores hasta que se apruebe la nueva versión (D-210, sección 3.3).",
+    "stories": ["HU-034"],
+    "depends_on": ["F015"],
+    "steps": [
+      "Con una cuenta de prestador, abrir en la Mini App su ficha en borrador, agregar como recomendaciones un atractivo publicado y una ficha publicada de otro prestador, y guardar",
+      "Verificar que el selector no ofrece fichas no publicadas ni la propia ficha, y que no permite repetir un lugar (Inferido)",
+      "Agregar recomendaciones hasta 10, intentar una número 11 y verificar que se rechaza con un mensaje claro (D-210)",
+      "Enviar la ficha a revisión con la declaración de D-024 y confirmación; con una cuenta de administrador, abrir la ficha pendiente en el bot y verificar que muestra las recomendaciones",
+      "Aprobarla y verificar que las recomendaciones quedan en la versión publicada",
+      "Con el prestador, cambiar las recomendaciones de la ficha publicada y enviar a revisión; verificar en el backend que la versión publicada conserva las recomendaciones anteriores (sección 3.3)",
+      "Con el administrador, rechazar la versión pendiente con motivo y verificar que la versión publicada conserva sus recomendaciones y el prestador ve el motivo",
+      "Enviar a revisión una ficha sin recomendaciones y verificar que se acepta (opcionales, Inferido)",
+      "Con una cuenta de administrador, abrir el formulario de atractivo y verificar que no ofrece recomendaciones (Inferido)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F044",
+    "category": "functional",
+    "priority": 15,
+    "description": "En el detalle de una ficha publicada en el bot (D-218), el visitante ve los lugares recomendados por el prestador como botones y abre el detalle de cada uno; solo se muestran las recomendaciones de la versión publicada (D-210, sección 3.3; presentación Inferido).",
+    "stories": ["HU-035"],
+    "depends_on": ["F043", "F023"],
+    "steps": [
+      "Como visitante, abrir en el bot la ficha publicada con recomendaciones de F043 y verificar que muestra un botón por cada lugar recomendado, con su nombre, en el orden fijado por el prestador",
+      "Pulsar una recomendación y verificar que abre el detalle publicado de ese lugar",
+      "Con una versión pendiente que cambia las recomendaciones, verificar que el visitante sigue viendo las de la versión publicada",
+      "Abrir una ficha publicada sin recomendaciones y verificar que no aparece la sección de recomendaciones (Inferido)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F045",
+    "category": "security",
+    "priority": 15,
+    "description": "El backend valida las recomendaciones: un prestador no cambia las de una ficha de otro negocio, no puede pasar de 10 por ficha ni recomendar lugares no publicados o inexistentes, aunque la petición llegue directamente al backend (D-210; secciones 3.11 y 3.12).",
+    "stories": ["HU-034"],
+    "depends_on": ["F043", "F016"],
+    "steps": [
+      "Con dos prestadores autorizados, A y B, cada uno con una ficha en borrador, enviar al backend con la identidad de A un cambio de recomendaciones de la ficha de B y verificar que responde acceso denegado y la ficha de B no cambia",
+      "Con la identidad de A, enviar al backend 11 recomendaciones para su ficha y verificar que se rechaza",
+      "Con la identidad de A, enviar al backend como recomendación una ficha en borrador y un identificador inexistente y verificar que ambos se rechazan",
+      "Con la identidad de una cuenta sin rol y sin sesión, enviar un cambio de recomendaciones y verificar que se rechaza"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F046",
+    "category": "functional",
+    "priority": 16,
+    "description": "El prestador o el administrador registra en la Mini App (D-218) coordenadas opcionales de una ficha, en grados decimales con latitud de -90 a 90 y longitud de -180 a 180, sin limitar al territorio (D-212, D-227); las del prestador pasan por la aprobación del administrador, las de los atractivos se publican sin validación (D-227, D-005) y el enlace de Google Maps sigue siendo obligatorio (D-003). Exigir las dos coordenadas o ninguna es Inferido.",
+    "stories": ["HU-036"],
+    "depends_on": ["F015", "F012"],
+    "steps": [
+      "Con una cuenta de prestador, guardar y enviar a revisión una ficha sin coordenadas y verificar que se acepta (D-212)",
+      "Ingresar una latitud de 91, una longitud de -181 y un texto no numérico, y verificar que cada caso se rechaza con un mensaje claro y no se guarda (D-227); ingresar solo la latitud y verificar que también se rechaza (Inferido)",
+      "Ingresar coordenadas válidas fuera de Caldas (por ejemplo, latitud 40.4168 y longitud -3.7038) y verificar que se aceptan, porque no se limitan al territorio (D-227)",
+      "Ingresar coordenadas válidas en grados decimales en la ficha publicada y enviar a revisión; con la cuenta de administrador, abrir la versión pendiente en el bot y verificar que muestra las coordenadas nuevas",
+      "Antes de aprobar, verificar en el backend que la versión publicada no tiene las coordenadas nuevas (sección 3.3); aprobar y verificar que la versión publicada las tiene",
+      "Quitar el enlace de Google Maps dejando las coordenadas e intentar enviar a revisión; verificar que se rechaza porque el enlace es obligatorio (D-003)",
+      "Con una cuenta de administrador, agregar coordenadas a un atractivo, confirmar y verificar que quedan publicadas sin validación (D-227, D-005)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F047",
+    "category": "functional",
+    "priority": 17,
+    "description": "El visitante abre en la Mini App (D-218) un mapa de OpenStreetMap con Leaflet que muestra un marcador por cada ficha publicada con coordenadas; las fichas sin coordenadas y las no publicadas no salen; al pulsar un marcador ve nombre, municipio y enlace de Google Maps, sin opción para abrir el detalle de la ficha (D-212, D-219). Las imágenes del mapa las descarga el teléfono desde OpenStreetMap, como dice el aviso, apartado 5; el architect revisa sus condiciones de uso (D-223, D-229). Entrada desde el bot y ausencia de filtros, Inferido.",
+    "stories": ["HU-037"],
+    "depends_on": ["F046", "F036"],
+    "steps": [
+      "Con una cuenta sin rol que aceptó el aviso, pulsar en el bot el botón del mapa y verificar que se abre la Mini App con un mapa de OpenStreetMap (Inferido el botón)",
+      "Verificar que aparece un marcador por cada ficha publicada con coordenadas de F046, incluido el atractivo",
+      "Verificar que no aparecen una ficha publicada sin coordenadas ni una ficha en borrador o pendiente con coordenadas (D-212, sección 3.3)",
+      "Con una ficha publicada que tiene un cambio de coordenadas pendiente, verificar que el marcador está en las coordenadas publicadas",
+      "Pulsar un marcador y verificar que muestra el nombre, el municipio y el enlace de Google Maps, que el enlace abre Google Maps y que no hay botón ni enlace para abrir el detalle de la ficha (D-219)",
+      "Registrar las peticiones de red de la Mini App al abrir el mapa y verificar que las de OpenStreetMap solo piden imágenes del mapa, sin datos de Eje Turismo (aviso, apartado 5, D-229)",
+      "En el entorno de pruebas, bloquear el servicio de mapas de OpenStreetMap, abrir el mapa y verificar que la Mini App muestra un mensaje claro en español y que las demás pantallas y el bot siguen funcionando (sección 3.11)",
+      "Verificar que el mapa no ofrece filtros por municipio ni categoría ni un catálogo de fichas con fotos (D-030, D-209; Inferido)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F048",
+    "category": "privacy",
+    "priority": 18,
+    "description": "En el mapa de la Mini App (D-218), \"Cerca de mí\" pide permiso para usar la ubicación y, si se concede, muestra una lista de todas las fichas publicadas con coordenadas ordenada en el dispositivo de la más cercana a la más lejana, sin radio máximo y sin centrar el mapa en el visitante (D-221, D-227); la ubicación no se envía al backend, a OpenStreetMap ni a otro servicio, ni se guarda (D-213, D-215; aviso, apartados 2 y 5, D-229).",
+    "stories": ["HU-038"],
+    "depends_on": ["F047", "F039"],
+    "steps": [
+      "Con una cuenta que aceptó el aviso \"2026-11-v4\", abrir el mapa, pulsar \"Cerca de mí\" y verificar que se pide permiso de ubicación antes de leerla",
+      "Negar el permiso y verificar que se muestra un mensaje claro y el mapa sigue funcionando sin la ubicación (aviso, apartado 2, D-229)",
+      "Pulsar de nuevo, conceder el permiso con una ubicación simulada y verificar que la lista muestra todas las fichas publicadas con coordenadas, incluida una muy lejana, ordenadas de la más cercana a la más lejana (D-221, D-227)",
+      "Verificar que el mapa no se movió ni se centró en la ubicación simulada (D-221)",
+      "Registrar las peticiones de red de la Mini App durante la prueba y verificar que ninguna petición, a Eje Turismo ni a OpenStreetMap, contiene la latitud ni la longitud simuladas (D-213)",
+      "Verificar que la base de datos y los registros técnicos no contienen la ubicación simulada (D-213)",
+      "Verificar que el bot no pide compartir la ubicación de Telegram para esta función (D-218, D-213)",
+      "Con una cuenta que solo aceptó la versión \"2026-11-v3\", abrir la Mini App y verificar que se muestra el aviso \"2026-11-v4\" antes de poder usar \"Cerca de mí\" (D-215)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F049",
+    "category": "functional",
+    "priority": 19,
+    "description": "El usuario marca como conocidos en su bitácora viajera lugares de la plataforma desde el detalle de una ficha publicada en el bot, sin duplicados ni máximo de lugares, y en la Mini App consulta su bitácora y quita lugares con confirmación (D-214, D-215, D-218, D-227; aviso, apartado 2, D-229). Cada lugar guarda la fecha del día en que se marca, puesta por el sistema en America/Bogota (D-231). Nombre del botón y datos de la lista, Inferido.",
+    "stories": ["HU-039", "HU-040"],
+    "depends_on": ["F039", "F023", "F036"],
+    "steps": [
+      "Con una cuenta que aceptó el aviso \"2026-11-v4\", abrir en el bot el detalle de una ficha publicada, pulsar \"Agregar a mi bitácora\" y verificar que el bot confirma que se agregó (Inferido el nombre del botón)",
+      "Pulsar de nuevo \"Agregar a mi bitácora\" en la misma ficha y verificar que informa que ya está y no crea un duplicado (sección 3.12)",
+      "Con la identidad de la misma cuenta, enviar al backend una ficha en borrador y un identificador inexistente para agregarlos a la bitácora y verificar que se rechazan (D-214)",
+      "Verificar que el bot no ofrece guardar un lugar como \"quiero visitar\": la bitácora solo registra lugares conocidos (aviso, apartados 2 y 3, D-229)",
+      "Abrir \"Mi bitácora\" en la Mini App y verificar que muestra el lugar con su nombre, su municipio, la fecha del día en que lo marcó, en America/Bogota, y el número de fotos (fecha, aviso, apartado 2, y D-231; demás datos, Inferido)",
+      "Elegir quitar el lugar, cancelar en la confirmación y verificar que sigue; quitarlo de nuevo, confirmar y verificar que ya no aparece y que se borraron su fecha y sus fotos (sección 3.12; aviso, apartado 2)",
+      "Con la bitácora vacía, verificar que la Mini App muestra un mensaje claro que explica cómo agregar lugares",
+      "Con una cuenta que solo aceptó la versión \"2026-11-v3\", intentar agregar un lugar y verificar que se muestra el aviso \"2026-11-v4\" y no se guarda nada (D-039, D-215)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F050",
+    "category": "functional",
+    "priority": 20,
+    "description": "En la Mini App (D-218), el usuario sube fotos privadas a cada lugar de su bitácora, guardadas en Vercel Blob (aviso, apartado 5, D-229): máximo 5 por lugar, 5 MB por foto y cuota de 300 MB para todas las bitácoras, sin cuota por usuario (D-214, D-216, D-227); se rechazan archivos que no son imagen (Inferido) y puede quitar una foto con confirmación. Sobre fotos con otras personas (aviso, apartado 12) basta la declaración del apartado 2.1 del aviso, con un recordatorio visible junto al botón de subir y sin casilla adicional (D-233).",
+    "stories": ["HU-041"],
+    "depends_on": ["F049", "F020"],
+    "steps": [
+      "Con una cuenta con un lugar en su bitácora, subir una foto en la Mini App y verificar que queda asociada a ese lugar",
+      "Subir fotos hasta 5 en el lugar, intentar una sexta y verificar que se rechaza con un mensaje claro (D-214)",
+      "Intentar subir un archivo que no es imagen y verificar que se rechaza con un mensaje claro (Inferido)",
+      "En el entorno de pruebas, intentar subir una foto de más de 5 MB y verificar que se rechaza (D-214)",
+      "En el entorno de pruebas, con la cuota de la bitácora reducida, subir fotos hasta superarla y verificar el rechazo con un mensaje claro (D-216: 300 MB en producción)",
+      "Elegir quitar una foto, cancelar y verificar que sigue; quitarla de nuevo, confirmar y verificar que ya no aparece y que el archivo no está en el almacén de fotos",
+      "Verificar que la foto no aparece en la ficha del lugar, en el mapa ni en la exploración del bot (D-214)",
+      "Verificar que junto al botón de subir fotos aparece un recordatorio visible de la declaración sobre fotos con otras personas y que no hay casilla adicional que marcar (aviso, apartados 2.1 y 12; D-233)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F051",
+    "category": "security",
+    "priority": 20,
+    "description": "La bitácora y sus fotos son privadas: otra cuenta, un prestador o un administrador no pueden ver, agregar ni quitar lugares ni fotos de la bitácora de otra persona, ni abrir sus fotos por su dirección, verificado contra el backend (D-214; aviso, apartados 2 y 4, D-229, que dice que solo la persona ve su bitácora; secciones 3.11 y 3.16).",
+    "stories": ["HU-040", "HU-041"],
+    "depends_on": ["F050"],
+    "steps": [
+      "Con la cuenta V1, dejar un lugar con una foto en su bitácora",
+      "Con la identidad de otra cuenta sin rol V2, pedir al backend la bitácora de V1, su lugar y su foto, y verificar que responde acceso denegado",
+      "Con la identidad de V2, enviar al backend la eliminación del lugar y de la foto de V1 y la subida de una foto a su lugar, y verificar que responde acceso denegado y nada cambia",
+      "Repetir las peticiones con la identidad de un prestador y de un administrador y verificar que responden acceso denegado (aviso, apartado 4, D-229)",
+      "Sin sesión, abrir la dirección de la foto de V1 y verificar que no se obtiene la imagen",
+      "Abrir con V2 la Mini App y verificar que su bitácora no muestra nada de V1"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F052",
+    "category": "functional",
+    "priority": 20,
+    "description": "Las cuotas de fotos quedan separadas: 600 MB para fotos de fichas y 300 MB para la bitácora, que sustituyen la cuota global de 900 MB de D-042; una no consume la otra (D-216).",
+    "stories": ["HU-041", "HU-017"],
+    "depends_on": ["F050"],
+    "steps": [
+      "Verificar en la configuración de producción documentada que la cuota de fotos de fichas es 600 MB y la de la bitácora 300 MB (D-216)",
+      "En el entorno de pruebas, con ambas cuotas reducidas, llenar la cuota de fotos de fichas y verificar que la siguiente foto de ficha se rechaza con un mensaje claro y que una foto de bitácora todavía se acepta",
+      "Llenar la cuota de la bitácora y verificar que la siguiente foto de bitácora se rechaza y que una foto de ficha no se ve afectada por esa cuota",
+      "Verificar que siguen vigentes los límites de F020: 10 fotos por ficha enviada a aprobación, 5 MB por foto y 2 GB por ficha (D-031, D-042)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F053",
+    "category": "privacy",
+    "priority": 20,
+    "description": "Al revocar su autorización en el inicio del bot o en la pestaña Cuenta de la Mini App (D-206, D-224), se borran de inmediato todos los lugares, fechas y fotos de la bitácora del usuario, incluidos los archivos del almacén (D-214; aviso, apartado 9, D-229); la confirmación menciona el borrado de la bitácora con sus fotos, como el punto 2.2 del aviso (D-229). A los cuatro mensajes de confirmación por rol se les agrega la frase del punto 2.2 del aviso sobre la bitácora con sus fotos; la usuaria aprueba el texto en el contrato (D-232). El administrador principal o el único administrador no pueden revocar (D-020); \"Revocar rol\" no borra la bitácora (Inferido).",
+    "stories": ["HU-042"],
+    "depends_on": ["F050", "F035", "F036"],
+    "steps": [
+      "Con una cuenta sin rol con dos lugares y fotos en su bitácora, elegir \"Revocar mi autorización\" en el bot y verificar que la confirmación menciona el borrado de la bitácora con sus fotos (punto 2.2 del aviso, D-229; texto por rol aprobado en el contrato, D-232)",
+      "Cancelar y verificar que la bitácora y sus fotos siguen igual",
+      "Confirmar y verificar que en el backend ya no existen sus lugares ni sus fotos y que los archivos ya no están en el almacén de fotos (D-214)",
+      "Aceptar de nuevo el aviso, abrir \"Mi bitácora\" y verificar que está vacía",
+      "Repetir la revocación con otra cuenta desde la pestaña Cuenta de la Mini App (D-206, D-224) y verificar el mismo resultado",
+      "Repetir la revocación con una cuenta de prestador con un lugar en su bitácora y verificar que su mensaje de confirmación por rol también menciona la bitácora y que se borra (D-232)",
+      "Con el administrador principal con un lugar en su bitácora, intentar revocar y verificar que el sistema lo impide y la bitácora no cambia (D-020)",
+      "Aplicar \"Revocar rol\" a un prestador con un lugar en su bitácora y verificar que su bitácora no cambia (Inferido)"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F054",
+    "category": "privacy",
+    "priority": 20,
+    "description": "La eliminación de datos del 31 de enero de 2027 (F038) borra también las bitácoras, sus lugares y sus fotos, y conserva las rutas viajeras quitándoles las paradas que sean fichas de prestadores (D-220, que complementa D-043). Una ruta que queda con menos de 2 paradas se conserva visible con las que le queden; el mínimo de 2 paradas de D-222 se exige solo al guardar (D-234).",
+    "stories": ["HU-042"],
+    "depends_on": ["F053", "F038", "F040"],
+    "steps": [
+      "En el entorno de pruebas, dejar bitácoras con lugares y fotos, una ruta viajera R1 con dos paradas de atractivo y una de ficha de prestador, y otra R2 con una parada de atractivo y una de ficha de prestador; fijar la fecha límite de eliminación en el día actual y ejecutar la tarea de eliminación",
+      "Verificar que se borraron todas las bitácoras, sus lugares y sus fotos, incluidos los archivos del almacén (D-220)",
+      "Verificar que R1 se conserva con sus dos paradas de atractivo, en el mismo orden, y sin la parada de ficha de prestador (D-220)",
+      "Verificar que R2, que queda con una sola parada, se conserva y sigue visible para el visitante con esa parada (D-234)",
+      "Ejecutar la tarea de nuevo y verificar que no cambia nada (D-043)"
+    ],
+    "passes": false
   }
 ]
