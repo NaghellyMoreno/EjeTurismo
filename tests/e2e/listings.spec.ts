@@ -112,7 +112,11 @@ test.describe("33: acceso", () => {
       const seen = counter(page);
       for (const path of ["/fichas", "/fichas/nueva", `/fichas/${UNKNOWN}`, `/fichas/${UNKNOWN}/editar`]) {
         await open(page, as(id), path);
-        await expect(page.getByTestId("listing-forbidden")).toHaveText("No tienes permiso para gestionar fichas.");
+        // F039 (D-248): con un aviso anterior la ruta lleva a M01 en el inicio.
+        if (id === OLD_NOTICE) {
+          await expect(page.getByTestId("notice-body")).toBeVisible();
+          await expect(page).toHaveURL(/\/$/);
+        } else await expect(page.getByTestId("listing-forbidden")).toHaveText("No tienes permiso para gestionar fichas.");
         await expect(page.getByTestId("listing-name")).toHaveCount(0);
         await expect(page.getByTestId("listing-save")).toHaveCount(0);
       }

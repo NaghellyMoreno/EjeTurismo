@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
@@ -69,6 +70,7 @@ interface TelegramWebApp {
 export function CatalogScreen() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [client, setClient] = useState<ReturnType<typeof apis> | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     const webApp = (window as unknown as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
@@ -82,7 +84,9 @@ export function CatalogScreen() {
       const me = await createApiClient(initData).GET("/api/v1/me");
       if (cancelled) return;
       if (!me.data) return setScreen({ kind: "session-error" });
-      if (me.data.consent.required || !me.data.roles.includes("admin")) return setScreen({ kind: "forbidden" });
+      // Sin el aviso vigente aceptado, el inicio muestra M01 (F039, D-248).
+      if (me.data.consent.required) return router.replace("/");
+      if (!me.data.roles.includes("admin")) return setScreen({ kind: "forbidden" });
       const results = await Promise.all(LISTS.map((list) => api[list.key].list()));
       if (cancelled) return;
       if (results.some((r) => r.status === 401)) return setScreen({ kind: "session-error" });
@@ -97,7 +101,7 @@ export function CatalogScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   const replace = (key: ListKey, items: CatalogItem[]) =>
     setScreen((current) => (current.kind === "ready" ? { ...current, items: { ...current.items, [key]: items } } : current));

@@ -89,6 +89,22 @@ TypeScript, Next.js (rutas API y Mini App), grammY (bot por webhook), PostgreSQL
 | `pnpm test`, `test:unit`, `test:integration`, `test:bot`, `test:e2e` | Pruebas |
 | `pnpm bot:set-webhook` | Registra el webhook del bot de Telegram |
 
+### Publicar una versión del aviso de privacidad
+
+La semilla (`pnpm db:seed`) carga el aviso vigente solo en una base que no tiene ninguna versión. Donde ya hay una, la versión nueva se publica con este comando, que toma el texto, la declaración y la frase del documento aprobado:
+
+```bash
+pnpm notice:publish -- --version 2026-11-v4 --from-doc docs/05-aviso-privacidad.md
+```
+
+- Usa `DATABASE_MIGRATIONS_URL` (rol propietario) definida en el entorno de la terminal; el comando no lee `.env`. En local, asígnale el valor de `LOCAL_DATABASE_MIGRATIONS_URL` apuntando a la base de desarrollo.
+- La versión nueva queda vigente, la anterior se conserva y cada persona tiene que aceptar el aviso de nuevo. La fecha de vigencia que se muestra es la del momento en que se ejecuta el comando.
+- En producción se ejecuta con el certificado raíz de Supabase (por comprobar en el despliegue final):
+
+  ```bash
+  NODE_EXTRA_CA_CERTS=<ruta del certificado raíz de Supabase> pnpm notice:publish -- --version 2026-11-v4 --from-doc docs/05-aviso-privacidad.md
+  ```
+
 ## Documentación
 
 - Contexto del producto: [docs/00-contexto-producto.md](docs/00-contexto-producto.md)

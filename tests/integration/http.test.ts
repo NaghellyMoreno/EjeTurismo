@@ -31,7 +31,7 @@ describe("GET /api/v1/privacy-notices/current (criterios 5 y 6)", () => {
     expect(validateSchema("PrivacyNotice", body)).toEqual([]);
     expect(body).toMatchObject({ version: NOTICE_VERSION });
     expect(body.bodyMarkdown).toContain("### 13.");
-    expect(body.declarationText).toMatch(/^Leí el aviso de privacidad de Eje Turismo, versión 2026-11-v3/);
+    expect(body.declarationText).toMatch(/^Leí el aviso de privacidad de Eje Turismo, versión 2026-11-v4/);
     expect(body.revocationNote).toMatch(/^El número de identidad se usa solo/);
     expect(body.publishedAt).toMatch(ISO_UTC);
     expect(await counts(owner)).toEqual(EMPTY_COUNTS);

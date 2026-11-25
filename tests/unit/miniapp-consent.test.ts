@@ -68,13 +68,13 @@ describe("37: textos de M01, M02 y M03", () => {
 
 describe("2: el texto de M01 es la unión de los 3 mensajes del bot", () => {
   const source = readNoticeSource();
-  const notice = { version: "2026-11-v3", bodyMarkdown: source.body, declarationText: source.declaration, publishedAt: "2026-11-16T03:30:00.000Z" };
+  const notice = { version: "2026-11-v4", bodyMarkdown: source.body, declarationText: source.declaration, publishedAt: "2026-11-16T03:30:00.000Z" };
 
   it("coincide con buildNoticeMessages unido con una línea en blanco, sin marcas ni marcador de fecha", () => {
     const expected = buildNoticeMessages({ ...notice, publishedAt: new Date(notice.publishedAt) }).join("\n\n");
     expect(noticeText(notice)).toBe(expected);
     expect(expected).not.toMatch(/\[(Confirmado|Inferido|Pendiente)|\[fecha de publicación/);
-    expect(expected).toContain("2026-11-v3");
+    expect(expected).toContain("2026-11-v4");
   });
 
   it("si el aviso no tiene los apartados esperados devuelve nulo y no se muestran botones", () => {

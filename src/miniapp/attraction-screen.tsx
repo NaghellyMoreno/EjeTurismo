@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
@@ -44,6 +45,7 @@ export function AttractionScreen() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const clientRef = useRef<ReturnType<typeof createApiClient> | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     const webApp = (window as unknown as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
@@ -58,7 +60,9 @@ export function AttractionScreen() {
       const me = await client.GET("/api/v1/me");
       if (cancelled) return;
       if (!me.data) return setScreen({ kind: "session-error" });
-      if (me.data.consent.required || !me.data.roles.includes("admin")) return setScreen({ kind: "forbidden" });
+      // Sin el aviso vigente aceptado, el inicio muestra M01 (F039, D-248).
+      if (me.data.consent.required) return router.replace("/");
+      if (!me.data.roles.includes("admin")) return setScreen({ kind: "forbidden" });
       const [municipalities, categories] = await Promise.all([client.GET("/api/v1/municipalities"), client.GET("/api/v1/categories")]);
       if (cancelled) return;
       if (municipalities.response.status === 401 || categories.response.status === 401) return setScreen({ kind: "session-error" });
@@ -75,7 +79,7 @@ export function AttractionScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   const change = (field: Field, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));

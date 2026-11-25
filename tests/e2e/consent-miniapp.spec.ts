@@ -104,7 +104,7 @@ async function currentNoticeText(): Promise<string> {
 async function publishNewVersion() {
   await owner.query("update app.privacy_notice_versions set is_current = false");
   await owner.query(
-    "insert into app.privacy_notice_versions (version, body_markdown, declaration_text, revocation_note, is_current) select '2026-12-v1', body_markdown, declaration_text, revocation_note, true from app.privacy_notice_versions where version = '2026-11-v3'",
+    "insert into app.privacy_notice_versions (version, body_markdown, declaration_text, revocation_note, is_current) select '2026-12-v1', body_markdown, declaration_text, revocation_note, true from app.privacy_notice_versions where version = '2026-11-v4'",
   );
 }
 
@@ -126,7 +126,7 @@ test.describe("paso 1: aviso antes de todo", () => {
     await expect(page.getByTestId("self-revoke-note")).toHaveCount(0);
     for (const id of ["register-hint", "role-admin", "role-provider", "registration-pending", "role-revoked"]) await expect(page.getByTestId(id)).toHaveCount(0);
     const text = await body(page).innerText();
-    expect(text).toContain("2026-11-v3");
+    expect(text).toContain("2026-11-v4");
     expect(text).not.toMatch(/\[(Confirmado|Inferido|Pendiente)|\[fecha de publicación/);
   });
 
@@ -216,7 +216,7 @@ test.describe("paso 3: aceptar y dejar la constancia", () => {
     const events = await rows("select channel, notice_version, occurred_at from app.consent_events where event = 'accepted'");
     expect(events).toHaveLength(1);
     expect(events[0].channel).toBe("mini_app");
-    expect(events[0].notice_version).toBe("2026-11-v3");
+    expect(events[0].notice_version).toBe("2026-11-v4");
     expect(Math.abs(events[0].occurred_at.getTime() - started)).toBeLessThan(5000 + 1000);
     expect(new Date(me.consent.acceptedAt).getTime()).toBe(events[0].occurred_at.getTime());
   });
@@ -260,8 +260,8 @@ test.describe("paso 3: aceptar y dejar la constancia", () => {
     await open(page, as(OLD_ADMIN));
     await accept(page).click();
     await expect(page.getByTestId("role-admin")).toHaveText(homeViewText["role-admin"]);
-    expect(await rows("select consent_notice_version from app.accounts where telegram_user_id = $1", [OLD_ADMIN])).toEqual([{ consent_notice_version: "2026-11-v3" }]);
-    expect(await rows("select channel, notice_version from app.consent_events where event = 'accepted'")).toEqual([{ channel: "mini_app", notice_version: "2026-11-v3" }]);
+    expect(await rows("select consent_notice_version from app.accounts where telegram_user_id = $1", [OLD_ADMIN])).toEqual([{ consent_notice_version: "2026-11-v4" }]);
+    expect(await rows("select channel, notice_version from app.consent_events where event = 'accepted'")).toEqual([{ channel: "mini_app", notice_version: "2026-11-v4" }]);
     expect(await rows("select role from app.role_grants where telegram_user_id = $1 and revoked_at is null", [OLD_ADMIN])).toEqual([{ role: "admin" }]);
   });
 
@@ -511,7 +511,7 @@ test.describe("paso 7: confirmar y mismos efectos que el bot", () => {
     const events = await rows("select channel, notice_version, occurred_at from app.consent_events where event = 'revoked'");
     expect(events).toHaveLength(1);
     expect(events[0].channel).toBe("mini_app");
-    expect(events[0].notice_version).toBe("2026-11-v3");
+    expect(events[0].notice_version).toBe("2026-11-v4");
     expect(Math.abs(events[0].occurred_at.getTime() - started)).toBeLessThan(5000);
     expect(JSON.stringify(await rows("select * from app.consent_events"))).not.toContain(String(NO_ROLE));
   });

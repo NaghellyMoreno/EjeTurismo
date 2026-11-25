@@ -210,7 +210,11 @@ test.describe("25: acceso", () => {
       await expect(page.getByTestId("attractions-link")).toHaveCount(0);
       const posts = countPosts(page);
       await open(page, signInitData({ userId: id }));
-      await expect(page.getByTestId("attraction-forbidden")).toHaveText("No tienes permiso para registrar atractivos.");
+      // F039 (D-248): con un aviso anterior la ruta lleva a M01 en el inicio.
+      if (id === OLD_NOTICE) {
+        await expect(page.getByTestId("notice-body")).toBeVisible();
+        await expect(page).toHaveURL(/\/$/);
+      } else await expect(page.getByTestId("attraction-forbidden")).toHaveText("No tienes permiso para registrar atractivos.");
       await expect(page.getByTestId("attraction-name")).toHaveCount(0);
       await expect(page.getByTestId("attraction-save")).toHaveCount(0);
       expect(posts.count()).toBe(0);

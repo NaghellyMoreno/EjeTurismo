@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Pool } from "pg";
 import { createDb } from "@/server/db";
 
-export const NOTICE_VERSION = "2026-11-v3";
+export const NOTICE_VERSION = "2026-11-v4";
 export const COUNTED_TABLES = ["accounts", "consent_events", "bot_sessions", "rate_limit_counters", "processed_updates"] as const;
 
 // Conexión con el rol propietario (postgres): reinicia datos, inspecciona y crea disparadores. La aplicación usa eje_app.

@@ -22,7 +22,7 @@ describe("aviso en 3 mensajes (criterios 1 y 2; D-066, D-072)", () => {
 
   it("se parten solo entre apartados completos: título y 1 a 4; 5 a 9; 10 a 13 y la declaración", () => {
     const apartados = (m: string) => [...m.matchAll(/^(\d+)\. /gm)].map((x) => Number(x[1]));
-    expect(messages[0].startsWith("Eje Turismo. Aviso de privacidad, versión 2026-11-v3.")).toBe(true);
+    expect(messages[0].startsWith("Eje Turismo. Aviso de privacidad, versión 2026-11-v4.")).toBe(true);
     expect(apartados(messages[0])).toEqual([1, 2, 3, 4]);
     expect(apartados(messages[1])).toEqual([5, 6, 7, 8, 9]);
     expect(apartados(messages[2])).toEqual([10, 11, 12, 13]);
@@ -91,7 +91,7 @@ describe("aviso del bot en HTML con apartados plegables (D-143)", () => {
   });
 
   it("la línea de versión y la declaración quedan fuera del bloque plegable", () => {
-    expect(html[0].startsWith("<b>Eje Turismo. Aviso de privacidad, versión 2026-11-v3.")).toBe(true);
+    expect(html[0].startsWith("<b>Eje Turismo. Aviso de privacidad, versión 2026-11-v4.")).toBe(true);
     expect(html[0].indexOf("<blockquote expandable>")).toBeGreaterThan(html[0].indexOf("Vigente desde"));
     expect(html[2].endsWith(`</blockquote>\n\n${source.declaration}`)).toBe(true);
   });

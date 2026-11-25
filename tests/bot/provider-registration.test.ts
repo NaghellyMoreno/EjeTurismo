@@ -87,7 +87,7 @@ describe("paso 1: elegir registrarse (criterios 1 y 3)", () => {
   });
 
   it("el administrador principal que acepta el aviso por el bot recibe B02 sin botón", async () => {
-    await t.send(press(PERSON_PRINCIPAL, "consent:accept:2026-11-v3"));
+    await t.send(press(PERSON_PRINCIPAL, "consent:accept:2026-11-v4"));
     expect(t.texts()).toEqual([adminMenu]);
     // D-091, D-102: tres botones en línea ("Registros pendientes", "Autorizar administrador" y "Revocar rol", F006) y sin "Registrarme como prestador".
     expect(buttonsOf(t.messages()[0].payload)).toEqual(ADMIN_MENU_BUTTONS);

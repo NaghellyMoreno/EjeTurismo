@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { components } from "@/shared/api/schema";
 import { createApiClient } from "@/shared/api/client";
@@ -39,6 +40,7 @@ export function MunicipalitiesScreen() {
   const [invalidFields, setInvalidFields] = useState<string[]>([]);
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   const initData = access.kind === "allowed" ? access.initData : "";
   const fail = (text: string = t.error) => setNotice({ kind: "error", text });
@@ -58,7 +60,9 @@ export function MunicipalitiesScreen() {
       // Sin initData o con sesión no verificable (M12): no se hace ninguna llamada de municipios.
       const me = data ? (await createApiClient(data).GET("/api/v1/me")).data : undefined;
       if (!me) return setAccess({ kind: "session-error" });
-      if (me.consent.required || !me.roles.includes("admin")) return setAccess({ kind: "forbidden" });
+      // Sin el aviso vigente aceptado, el inicio muestra M01 (F039, D-248).
+      if (me.consent.required) return router.replace("/");
+      if (!me.roles.includes("admin")) return setAccess({ kind: "forbidden" });
       setAccess({ kind: "allowed", initData: data });
       try {
         await load(data);
@@ -72,7 +76,7 @@ export function MunicipalitiesScreen() {
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, router]);
 
   const edit = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 

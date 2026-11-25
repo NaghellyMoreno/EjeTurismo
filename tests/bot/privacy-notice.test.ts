@@ -37,7 +37,7 @@ function expectNoticeShown(calls = t.messages(), oldAccount = false) {
   expect(calls).toHaveLength(3);
   const texts = calls.map((c) => String(c.payload.text));
   // D-143: HTML con títulos en negrita y los apartados en un bloque plegable ("leer más"), sin ### ni **.
-  expect(texts[0]).toMatch(/^<b>Eje Turismo\. Aviso de privacidad, versión 2026-11-v3\./);
+  expect(texts[0]).toMatch(/^<b>Eje Turismo\. Aviso de privacidad, versión 2026-11-v4\./);
   expect(texts[0]).toContain("<b>4. ");
   expect(texts[0]).not.toContain("<b>5. ");
   expect(texts[1]).toMatch(/^<blockquote expandable><b>5\. /);

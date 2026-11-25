@@ -86,6 +86,13 @@ describe("criterio 17: menús existentes", () => {
   // D-242: el criterio 12 de F015 admite las operaciones que quitan lugares y fotos de la bitácora.
   ALLOWED.add("tests/integration/listing-edit-published.test.ts");
 
+  // F039 (D-248, filas 1 a 7): la versión del aviso pasa de "2026-11-v3" a "2026-11-v4"; solo en estos archivos.
+  const F039 = new Set([
+    "tests/helpers/db.ts", "tests/unit/notice-messages.test.ts", "tests/unit/miniapp-consent.test.ts", "tests/bot/privacy-notice.test.ts",
+    "tests/integration/http.test.ts", "tests/bot/self-revoke-old-version.test.ts", "tests/bot/provider-registration.test.ts",
+  ]);
+  for (const file of F039) ALLOWED.add(file);
+
   const F032_GUARDS = new Set(["tests/helpers/protected-operations.ts", "tests/helpers/role-denial.ts", "tests/integration/review-database.test.ts", "tests/unit/f013-matrix.test.ts", "tests/unit/init-data-coverage.test.ts", "tests/unit/role-routes-structure.test.ts", "tests/integration/role-access-denied.test.ts", "tests/integration/provider-no-admin.test.ts", "tests/integration/experience-type-filter.test.ts"]);
   const F032_REMOVED = [
     "registrationId: (ID|id), grantId", "Operaciones de rol con ruta", "ADMIN_OPERATION_IDS, \"createListing\"", "UNROUTED_OPERATION_IDS", "listMyBusinessInformationRequests", "^-\\];",
@@ -129,7 +136,8 @@ describe("criterio 17: menús existentes", () => {
       const d206 = D206.has(file) ? "|." : "";
       // D-242: la excepción única de removePhoto pasa a ser una lista.
       const d242 = file === "tests/integration/listing-edit-published.test.ts" ? "|o !== \"removePhoto\"" : "";
-      const allowedRemoved = new RegExp(`Revocar mi autorización|registerButton|selfRevoke\\.button|myListings|revoke\\.button|MENU_BUTTONS|buttons|keyboardOf${f018}${d175}${f030}${f185}${f032}${d204}${d206}${d242}`, "i");
+      const f039 = F039.has(file) ? "|2026-11-v3" : "";
+      const allowedRemoved = new RegExp(`Revocar mi autorización|registerButton|selfRevoke\\.button|myListings|revoke\\.button|MENU_BUTTONS|buttons|keyboardOf${f018}${d175}${f030}${f185}${f032}${d204}${d206}${d242}${f039}`, "i");
       for (const l of removed) expect(l, `${file}: ${l}`).toMatch(allowedRemoved);
     }
   });

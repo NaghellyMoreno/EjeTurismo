@@ -187,6 +187,6 @@ describe("15: el bot reconoce lo aceptado en la Mini App", () => {
     expect(t.messages().flatMap((m) => buttonsOf(m.payload))).not.toContain(es.notice.accept);
     expect(t.messages().flatMap((m) => buttonsOf(m.payload))).not.toContain(es.notice.decline);
     expect(await rows("select count(*)::int as n from app.consent_events")).toEqual(events);
-    expect(NOTICE_VERSION).toBe("2026-11-v3");
+    expect(NOTICE_VERSION).toBe("2026-11-v4");
   });
 });
