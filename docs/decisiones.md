@@ -250,3 +250,4 @@ Solo se agregan filas al final, con `>>`. Ninguna fila se edita, se borra ni se 
 | D-244 | 3 | 1 | El aviso "2026-11-v4" se publica en producción solo en el despliegue final; si se recorta la bitácora se publica tal como está y el recorte queda registrado | 2026-11-25 |
 | D-245 | 3 | 1 | Si se recorta la bitácora, se aplica igual la cuota de 600 MB para fotos de fichas (D-216) y el contrato de F040 verifica qué pasa con las rutas el 31 de enero de 2027 (F054, pasos 3 y 4) | 2026-11-25 |
 | D-246 | 3 | 1 | Complementa D-240: el mapa y Mi bitácora van también en la navegación del prestador y del administrador, y Rutas viajeras en el inicio del administrador | 2026-11-25 |
+| D-247 | 3 | 1 | Compuerta 2 de la ampliación aprobada: readiness CONCERNS aceptado (docs/04-readiness.md), con init.sh en rojo como falla conocida hasta F046, que cada contrato intermedio declara; se pasa al ciclo por funcionalidad empezando por F039 | 2026-11-25 |
