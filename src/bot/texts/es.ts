@@ -118,6 +118,9 @@ export const es = {
       mapsUrl: "Enlace de Google Maps",
       guidesInfo: "Información de guías",
       photos: "Fotografías",
+      // D-242.
+      coordinates: "Coordenadas",
+      recommendations: "Recomendaciones",
     },
   },
   // B11 (F029): historial de estados de una ficha para el administrador. Sin número de identidad ni ID de Telegram.
