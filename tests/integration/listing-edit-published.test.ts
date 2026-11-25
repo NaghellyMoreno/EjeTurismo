@@ -357,7 +357,9 @@ describe("criterio 12: sin despublicar, eliminar ni archivar", () => {
     const yaml = readFileSync(resolve(__dirname, "../../api/openapi.yaml"), "utf8");
     const paths = yaml.slice(yaml.indexOf("\npaths:"), yaml.indexOf("\ncomponents:"));
     const operations = [...paths.matchAll(/operationId:\s*(\S+)/g)].map((m) => m[1]!);
-    expect(operations.filter((o) => /unpublish|delete|remove|archive/i.test(o) && o !== "removePhoto")).toEqual([]);
+    // D-242: quitar fotos o lugares de la bitácora no despublica ni elimina fichas.
+    const notListings = ["removePhoto", "removeTravelLogEntry", "removeTravelLogPhoto"];
+    expect(operations.filter((o) => /unpublish|delete|remove|archive/i.test(o) && !notListings.includes(o))).toEqual([]);
     const listingPaths = [...paths.matchAll(/^ {2}(\/api\/v1\/(?:managed-listings|public\/listings)\S*):\s*$/gm)].map((m) => m[1]!);
     expect(listingPaths.length).toBeGreaterThan(0);
     for (const path of listingPaths) {
