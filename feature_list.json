@@ -601,7 +601,7 @@
       "Aceptar en la Mini App y verificar que la constancia registra canal Mini App y versión \"2026-11-v4\", y que al abrir el bot no se pide aceptar otra vez",
       "Verificar que \"Revocar mi autorización\" está en el inicio del bot y en la pestaña Cuenta de la Mini App, como dice el aviso, apartado 9 (D-206, D-224)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F040",
