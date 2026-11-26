@@ -575,6 +575,72 @@ for (const [label, respond] of [
   });
 }
 
+// La ruta se guarda, pero la recarga de la lista (la única petición con parámetros de consulta) falla.
+const RELOAD = /\/api\/v1\/travel-routes\?.*$/;
+const LOAD_ERROR = "No pudimos cargar las rutas. Inténtalo de nuevo.";
+const EMPTY = "Todavía no hay rutas viajeras.";
+
+async function saveAndFailReload(page: Page, mode: "crear" | "editar", respond: Parameters<Page["route"]>[1]) {
+  if (mode === "crear") {
+    await openNew(page);
+    await fill(page, "Ruta Ficticia");
+    await addStop(page, LABEL.attraction);
+    await addStop(page, LABEL.establishment);
+  } else {
+    await insertRoute(owner, { name: "Ruta Guardada", stops: [places.attraction, places.establishment] });
+    await open(page, PEOPLE.adminA);
+    await openRoute(page, "Ruta Guardada");
+    await nameField(page).fill("Ruta Ficticia");
+  }
+  await page.route(RELOAD, respond);
+  await button(page, "Guardar").click();
+  await button(page, "Confirmar").click();
+}
+
+for (const mode of ["crear", "editar"] as const) {
+  const saved = mode === "crear" ? "Ruta viajera guardada." : "Cambios guardados.";
+  for (const [label, respond] of [
+    ["un 500", (route) => route.fulfill(problem(500, "internal_error"))],
+    ["un corte de red", (route) => route.abort()],
+  ] as [string, Parameters<Page["route"]>[1]][]) {
+    test(`25: al ${mode}, ${label} al recargar la lista lo dice sin ocultar que se guardó`, async ({ page }) => {
+      await saveAndFailReload(page, mode, respond);
+      await expect(page.getByTestId("travel-route-message")).toHaveText(saved);
+      await expect(page.getByRole("alert").filter({ hasText: LOAD_ERROR })).toBeVisible();
+      await expect(page.getByText(EMPTY)).toHaveCount(0);
+      expect(await routeRows(owner)).toHaveLength(1);
+      // El aviso sigue mientras la lista siga desactualizada.
+      await button(page, "Nueva ruta").click();
+      await button(page, "Cancelar").click();
+      await expect(page.getByText(LOAD_ERROR)).toBeVisible();
+      await expect(page.getByText(EMPTY)).toHaveCount(0);
+    });
+  }
+
+  test(`25: al ${mode}, un 401 al recargar la lista muestra la sesión vencida`, async ({ page }) => {
+    await saveAndFailReload(page, mode, (route) => route.fulfill(problem(401, "unauthenticated")));
+    await expect(page.getByTestId("session-error")).toHaveText(SESSION);
+    await expect(page.getByText(saved)).toHaveCount(0);
+    await expect(items(page)).toHaveCount(0);
+    await expect(button(page, "Nueva ruta")).toHaveCount(0);
+    expect(await routeRows(owner)).toHaveLength(1);
+  });
+}
+
+test("25: cuando una recarga posterior funciona, el aviso de carga desaparece y la lista queda al día", async ({ page }) => {
+  await saveAndFailReload(page, "crear", (route) => route.fulfill(problem(500, "internal_error")));
+  await expect(page.getByText(LOAD_ERROR)).toBeVisible();
+  await page.unroute(RELOAD);
+  await button(page, "Nueva ruta").click();
+  await fill(page, "Otra Ruta Ficticia");
+  await addStop(page, LABEL.attraction);
+  await addStop(page, LABEL.establishment);
+  await button(page, "Guardar").click();
+  await button(page, "Confirmar").click();
+  await expect(items(page)).toHaveCount(2);
+  await expect(page.getByText(LOAD_ERROR)).toHaveCount(0);
+});
+
 test("30: cada campo tiene etiqueta y los botones de cada parada nombran su ficha", async ({ page }) => {
   await openNew(page);
   for (const field of [nameField(page), descriptionField(page), municipalityField(page), placeField(page)]) await expect(field).toHaveCount(1);

@@ -90,6 +90,7 @@ function fromServer(errors: FieldError[]): Errors {
 export function TravelRoutesScreen() {
   const [access, setAccess] = useState<Access>("loading");
   const [routes, setRoutes] = useState<RouteSummary[]>([]);
+  const [staleRoutes, setStaleRoutes] = useState(false); // falló la recarga tras guardar
   const [municipalities, setMunicipalities] = useState<Municipality[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
   const [step, setStep] = useState<Step>("list");
@@ -260,8 +261,11 @@ export function TravelRoutesScreen() {
         if (data) {
           try {
             setRoutes(await loadRoutes(api));
-          } catch {
-            // La ruta ya se guardó; si falla recargar, se conserva la lista anterior sin inventar datos.
+            setStaleRoutes(false);
+          } catch (failure) {
+            // La ruta ya se guardó: se avisa que la lista no se pudo cargar y se conserva la anterior sin inventar datos.
+            if (failure instanceof RequestFailure && denied(failure.status, failure.code)) return;
+            setStaleRoutes(true);
           }
           setNotice({ kind: "message", text: creating ? t.created : t.updated });
           return setStep("list");
@@ -320,7 +324,8 @@ export function TravelRoutesScreen() {
                 <button type="button" className="primary" data-testid="travel-route-new" disabled={busy} onClick={() => show(emptyDraft)}>
                   {t.newButton}
                 </button>
-                {routes.length === 0 && <p>{t.empty}</p>}
+                {staleRoutes && <p data-testid="travel-route-load-error" role="alert">{t.loadError}</p>}
+                {!staleRoutes && routes.length === 0 && <p>{t.empty}</p>}
                 <ul data-testid="travel-route-list">
                   {routes.map((route) => (
                     <li key={route.id} data-testid="travel-route-item">
