@@ -27,21 +27,21 @@ function readDocument(file: string, version: string): { body: string; declaratio
   const start = lines.findIndex((line) => line.startsWith("**Eje Turismo. Aviso de privacidad"));
   const end = lines.findIndex((line, i) => i > start && line.trim() === "---");
   const body = start < 0 || end < 0 ? "" : lines.slice(start, end).join("\n").replace(/ \[(?:Confirmado|Inferido|Pendiente)[^\]]*\]/g, "").trim();
-  // Primera cita de un punto del Texto 2, buscada solo dentro de ese punto: nunca se toma la del siguiente ni la del mensaje
-  // de confirmación que el punto 2.2 trae más abajo.
-  const quote = (heading: string) => {
+  // Cita de un punto del Texto 2, buscada solo dentro de ese punto: la primera o, si se da un rótulo, la que va en la línea
+  // siguiente a él. El punto 2.2 trae también la cita del mensaje de confirmación, que nunca debe tomarse como la frase.
+  const quote = (heading: string, label?: string) => {
     const from = lines.findIndex((line) => line.startsWith(`### ${heading}`));
     if (from < 0) return "";
     const next = lines.findIndex((line, i) => i > from && /^#{1,3} /.test(line));
     const section = lines.slice(from + 1, next < 0 ? undefined : next);
-    const first = section.findIndex((line) => line.startsWith("> "));
+    const first = section.findIndex((line, i) => line.startsWith("> ") && (!label || section[i - 1]?.startsWith(label)));
     if (first < 0) return "";
     const rest = section.slice(first);
     const length = rest.findIndex((line) => !line.startsWith("> "));
     return rest.slice(0, length < 0 ? undefined : length).map((line) => line.slice(2)).join("\n").trim();
   };
   const declaration = quote("2.1.");
-  const revocationNote = quote("2.2.");
+  const revocationNote = quote("2.2.", "Frase que se muestra junto a la opción");
   if (!body || !declaration || !revocationNote) fail(UNREADABLE_DOC);
   const cited = (text: string) => /versión (\d{4}-\d{2}-v\d+)/.exec(text)?.[1];
   if (cited(body.split("\n")[0]) !== version || cited(declaration) !== version) {

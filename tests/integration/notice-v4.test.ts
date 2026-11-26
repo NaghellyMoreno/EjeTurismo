@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Pool } from "pg";
@@ -10,7 +10,7 @@ import { grantAdminRole, makeProvider } from "../factories/review";
 import { createAccount } from "../factories/accounts";
 import { testConfig } from "../helpers/config";
 import { appDb, ownerPool, resetDb } from "../helpers/db";
-import { nodePublish, PUBLISH_ARGS, pnpmPublish, restoreNoticeSeed, runReferenceSeed, switchToV3, V3, V4 } from "../helpers/notice-v3";
+import { nodePublish, NOTICE_DOC, PUBLISH_ARGS, pnpmPublish, restoreNoticeSeed, runReferenceSeed, switchToV3, V3, V4 } from "../helpers/notice-v3";
 import { readNoticeSource } from "../helpers/notice-source";
 import { validateSchema } from "../helpers/openapi";
 import { buildRequest, PROTECTED_OPERATIONS, routeContext } from "../helpers/protected-operations";
@@ -105,8 +105,8 @@ interface DocParts {
   omit?: "body" | "declaration" | "note";
 }
 
-// Documento ficticio con la misma forma que docs/05; cada caso quita una parte o cambia una versión. La sección 2.3 deja
-// otra cita después para comprobar que una parte ausente no se toma de la sección siguiente.
+// Documento ficticio con la misma forma que docs/05; cada caso quita una parte o cambia una versión. El apartado 2.2 trae
+// después de la frase la cita del mensaje de confirmación, y el 2.3 otra más: una parte ausente no se toma de ellas.
 function fakeDoc(name: string, { header = V4, declarationVersion = V4, omit }: DocParts = {}): string {
   const body = [`**Eje Turismo. Aviso de privacidad, versión ${header}. Vigente desde [fecha de publicación en producción].** [Confirmado (x)]`, "", "### 1. Uno", "Texto ficticio. [Inferido]", ""];
   const lines = [
@@ -119,7 +119,11 @@ function fakeDoc(name: string, { header = V4, declarationVersion = V4, omit }: D
     ...(omit === "declaration" ? [] : [`> Declaración ficticia, versión ${declarationVersion}, autorizo.`]),
     "",
     "### 2.2. Opción",
+    "Frase que se muestra junto a la opción:",
     ...(omit === "note" ? [] : ["> Frase ficticia."]),
+    "",
+    "Mensaje de confirmación al pulsar el botón:",
+    "> Confirmación ficticia.",
     "",
     "### 2.3. Otra",
     "> Otra cita ficticia.",
@@ -127,6 +131,16 @@ function fakeDoc(name: string, { header = V4, declarationVersion = V4, omit }: D
   ];
   const file = join(dir, `${name}.md`);
   writeFileSync(file, lines.join("\n"));
+  return file;
+}
+
+// El documento aprobado sin una sola línea: la de la frase de D-023 (reproducción del informe de QA).
+function approvedDocWithoutNote(): string {
+  const lines = readFileSync(NOTICE_DOC, "utf8").split("\n");
+  const rest = lines.filter((line) => line !== `> ${readNoticeSource().revocationNote}`);
+  expect(rest).toHaveLength(lines.length - 1);
+  const file = join(dir, "aprobado-sin-frase.md");
+  writeFileSync(file, rest.join("\n"));
   return file;
 }
 
@@ -142,6 +156,7 @@ describe("4: errores del comando (T1 a T3)", () => {
     ["b: falta el Texto 1", () => fromDoc(fakeDoc("no-body", { omit: "body" })), T2],
     ["b: falta la declaración", () => fromDoc(fakeDoc("no-declaration", { omit: "declaration" })), T2],
     ["b: falta la frase", () => fromDoc(fakeDoc("no-note", { omit: "note" })), T2],
+    ["b: al documento aprobado solo le falta la frase", () => fromDoc(approvedDocWithoutNote()), T2],
     ["c: --from-doc con --body", () => [...fromDoc(fakeDoc("c1")), "--body", fakeDoc("c1b")], T3],
     ["c: --from-doc con --declaration", () => [...fromDoc(fakeDoc("c2")), "--declaration", fakeDoc("c2d")], T3],
     ["c: --from-doc con --revocation-note", () => [...fromDoc(fakeDoc("c3")), "--revocation-note", fakeDoc("c3n")], T3],
