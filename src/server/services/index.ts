@@ -56,3 +56,5 @@ export {
   TEMPLATE_INFORMATION_REQUEST_REPLY,
 } from "./provider-requests";
 export type { InformationRequest, InformationRequestPage, InformationRequestReply, InformationRequestStatus } from "./provider-requests";
+export { createTravelRoute, getTravelRoute, listTravelRoutes, updateTravelRoute } from "./travel-routes";
+export type { TravelRoute, TravelRouteSummaryPage } from "./travel-routes";

@@ -247,6 +247,25 @@ export interface PhotoUploadsTable {
   created_at: DefaultedTimestamp;
 }
 
+// F040: solo las escribe `app.save_travel_route`; la aplicación las lee.
+export interface TravelRoutesTable {
+  id: Generated<string>;
+  name: string;
+  name_normalized: string;
+  description: string;
+  municipality_id: string | null;
+  created_by_account_id: string | null;
+  updated_by_account_id: string | null;
+  created_at: DefaultedTimestamp;
+  updated_at: DefaultedTimestamp;
+}
+
+export interface TravelRouteStopsTable {
+  travel_route_id: string;
+  position: number;
+  listing_id: string;
+}
+
 export interface Database {
   privacy_notice_versions: PrivacyNoticeVersionsTable;
   accounts: AccountsTable;
@@ -271,4 +290,6 @@ export interface Database {
   listing_status_events: ListingStatusEventsTable;
   listing_photos: ListingPhotosTable;
   photo_uploads: PhotoUploadsTable;
+  travel_routes: TravelRoutesTable;
+  travel_route_stops: TravelRouteStopsTable;
 }

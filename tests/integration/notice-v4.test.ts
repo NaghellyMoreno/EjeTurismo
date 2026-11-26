@@ -219,9 +219,9 @@ describe("7 y 19: HTTP tras publicar v4", () => {
     }
   });
 
-  it("7: prestador y administrador con v3 reciben 403 consent_required en las 40 operaciones de rol y de cuenta aceptada", async () => {
+  it("7: prestador y administrador con v3 reciben 403 consent_required en las 44 operaciones de rol y de cuenta aceptada", async () => {
     const operations = PROTECTED_OPERATIONS.filter((o) => o.role !== "none" && o.role !== "account");
-    expect(operations).toHaveLength(40);
+    expect(operations).toHaveLength(44);
     const before = await snapshotAll(owner);
     for (const userId of [PROVIDER, ADMIN]) {
       for (const op of operations) {

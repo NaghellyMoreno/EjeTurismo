@@ -137,7 +137,12 @@ describe("criterio 17: menús existentes", () => {
       // D-242: la excepción única de removePhoto pasa a ser una lista.
       const d242 = file === "tests/integration/listing-edit-published.test.ts" ? "|o !== \"removePhoto\"" : "";
       const f039 = F039.has(file) ? "|2026-11-v3" : "";
-      const allowedRemoved = new RegExp(`Revocar mi autorización|registerButton|selfRevoke\\.button|myListings|revoke\\.button|MENU_BUTTONS|buttons|keyboardOf${f018}${d175}${f030}${f185}${f032}${d204}${d206}${d242}${f039}`, "i");
+      // F040 (D-249, filas 6, 8 y 13): la lista esperada de solo administrador y los títulos con las cifras anteriores.
+      const f040 =
+        file === "tests/unit/role-routes-structure.test.ts" ? "|expect\\(fromSpec\\.sort\\(\\)\\)\\.toEqual"
+        : file === "tests/integration/provider-no-admin.test.ts" ? "|19 operaciones|38 casos|operaciones de solo administrador vs ADMIN_OPERATION_IDS"
+        : "";
+      const allowedRemoved = new RegExp(`Revocar mi autorización|registerButton|selfRevoke\\.button|myListings|revoke\\.button|MENU_BUTTONS|buttons|keyboardOf${f018}${d175}${f030}${f185}${f032}${d204}${d206}${d242}${f039}${f040}`, "i");
       for (const l of removed) expect(l, `${file}: ${l}`).toMatch(allowedRemoved);
     }
   });

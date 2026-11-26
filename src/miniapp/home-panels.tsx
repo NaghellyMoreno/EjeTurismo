@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, FileText, House, Landmark, LayoutGrid, MapPin, MessageCircle, Plus, Route, Send } from "lucide-react";
+import { ChevronRight, FileText, House, Landmark, LayoutGrid, MapPin, MessageCircle, Plus, Route, Send, Signpost } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -146,6 +146,13 @@ function AdminHome({ api }: { api: Api | null }) {
           <span>
             <b>{t.experienceTypes}</b>
             <small>{t.experienceTypesHint}</small>
+          </span>
+        </Link>
+        <Link href="/rutas" className="tile" data-testid="travel-routes-link">
+          <Signpost className="tile-icon" size={24} aria-hidden="true" />
+          <span>
+            <b>{t.travelRoutes}</b>
+            <small>{t.travelRoutesHint}</small>
           </span>
         </Link>
       </div>

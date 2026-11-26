@@ -73,10 +73,14 @@ export const PHOTO_OPERATION_IDS = ["createPhotoUpload", "registerPhoto", "remov
 // F032: las 4 operaciones de solicitudes de información del prestador.
 export const REQUEST_OPERATION_IDS = ["listMyBusinessInformationRequests", "getInformationRequest", "replyToInformationRequest", "changeInformationRequestStatus"];
 
+// F040: crear y editar rutas viajeras (solo administrador).
+export const TRAVEL_ROUTE_OPERATION_IDS = ["createTravelRoute", "updateTravelRoute"];
+
 // Operaciones de rol con ruta: las 14 de solo administrador, `createListing` (F012), las 4 de F013, las 4 de F014, la de F029, las 3 de F020 y las 4 de F032 (D-136 y D-137).
 // `ADMIN_OPERATION_IDS` no cambia: F008 y la autorrevocación la usan.
 export const ROUTED_OPERATION_IDS = [
   ...ADMIN_OPERATION_IDS, "createListing", "listManagedListings", "getManagedListing", "saveListingDraft", "submitListingForReview", ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...PHOTO_OPERATION_IDS, ...REQUEST_OPERATION_IDS,
+  ...TRAVEL_ROUTE_OPERATION_IDS,
 ];
 
 // Operaciones de rol sin `route.ts` todavía (criterio 15 de F007; cobertura diferida a las funcionalidades siguientes). Ya no queda ninguna.
@@ -86,6 +90,7 @@ export const ROLE_DENIAL_OPERATIONS: RoleDenialOperation[] = [
   ...ADMIN_OPERATION_IDS.map((id) => entry(id, ["admin"], true)),
   entry("createListing", ["provider", "admin"], true),
   ...["listManagedListings", "getManagedListing", "saveListingDraft", "submitListingForReview", ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...PHOTO_OPERATION_IDS, ...REQUEST_OPERATION_IDS].map((id) => entry(id, specRoles(id), true)),
+  ...TRAVEL_ROUTE_OPERATION_IDS.map((id) => entry(id, specRoles(id), true)),
   ...UNROUTED_OPERATION_IDS.map((id) => entry(id, specRoles(id), false)),
 ];
 
@@ -122,7 +127,8 @@ export const roleOperations = () => specOperations.filter((o) => o.roles.some((r
 export type ResourceKey =
   | "registrationId" | "secondRegistrationId" | "grantId" | "municipalityId" | "categoryId" | "experienceTypeId" | "establishmentTypeId"
   | "draftListingId" | "submitListingId" | "pendingListingId" | "reviewVersionId" | "approveVersionId" | "rejectVersionId"
-  | "draftVersionId" | "photoId" | "uploadId" | "requestId";
+  | "draftVersionId" | "photoId" | "uploadId" | "requestId"
+  | "travelRouteId";
 
 export interface RoleCase {
   operationId: string;
@@ -234,6 +240,18 @@ export const ROLE_CASES: RoleCase[] = [
   { operationId: "getInformationRequest", resource: "requestId", positive: 200, positiveActor: PROVIDER_CONTROL },
   { operationId: "replyToInformationRequest", resource: "requestId", body: { body: "Respuesta ficticia.", confirmed: true }, positive: 201, positiveActor: PROVIDER_CONTROL },
   { operationId: "changeInformationRequestStatus", resource: "requestId", body: { status: "attended", confirmed: true }, positive: 200, positiveActor: PROVIDER_CONTROL },
+  // F040 (D-136, D-137): crear una ruta con dos fichas publicadas sembradas y editar la ruta sembrada.
+  {
+    operationId: "createTravelRoute",
+    bodyFor: (fixtures) => ({ name: "Ruta Control Uno", description: "Recorrido ficticio.", stopListingIds: fixtures.routeStopIds, confirmed: true }),
+    positive: 201,
+  },
+  {
+    operationId: "updateTravelRoute",
+    resource: "travelRouteId",
+    bodyFor: (fixtures) => ({ name: "Ruta Control Dos", description: "Recorrido ficticio.", stopListingIds: fixtures.routeStopIds, confirmed: true }),
+    positive: 200,
+  },
   {
     operationId: "removePhoto",
     resources: ["draftListingId", "draftVersionId", "photoId"],
@@ -261,6 +279,7 @@ export interface RoleFixtures {
   ids: Record<ResourceKey, string>;
   a4RegistrationId: string;
   providerControlAccountId: string;
+  routeStopIds: string[]; // F040: dos fichas publicadas
 }
 
 export async function seedRoleDenial(owner: Pool): Promise<RoleFixtures> {
@@ -314,6 +333,13 @@ export async function seedRoleDenial(owner: Pool): Promise<RoleFixtures> {
      values ($1, $2, $3, 'Solicitante Ficticio', current_date + 30, 2, 'Mensaje ficticio') returning id`,
     [published.listingId, published.businessId, otherAccount],
   );
+  // F040: un atractivo publicado y una ruta ficticia con él y con la ficha publicada del prestador de control.
+  const attraction = await seedListing(owner, { ...own, kind: "attraction", name: "Atractivo Sembrado De Ruta", status: "published" });
+  const routeStopIds = [attraction.listingId, published.listingId];
+  const travelRouteId = await one(
+    "insert into app.travel_routes (name, name_normalized, description) values ('Ruta Ficticia Sembrada', 'ruta ficticia sembrada', 'Recorrido ficticio.') returning id",
+  );
+  await owner.query("insert into app.travel_route_stops (travel_route_id, position, listing_id) values ($1, 1, $2), ($1, 2, $3)", [travelRouteId, ...routeStopIds]);
   const uploadId = randomUUID();
   const uploadPathname = `listings/${draftListingId}/${uploadId}.jpg`;
   await owner.query(
@@ -325,7 +351,9 @@ export async function seedRoleDenial(owner: Pool): Promise<RoleFixtures> {
     ids: {
       registrationId, secondRegistrationId, grantId, municipalityId, categoryId, experienceTypeId, establishmentTypeId, draftListingId, submitListingId,
       pendingListingId, reviewVersionId, approveVersionId, rejectVersionId, draftVersionId, photoId, uploadId, requestId,
+      travelRouteId,
     },
+    routeStopIds,
     a4RegistrationId,
     providerControlAccountId,
   };
@@ -350,6 +378,7 @@ export function roleRequest(fixtures: RoleFixtures, rc: RoleCase, headers: Recor
 export const roleContext = (id: string) => ({
   params: Promise.resolve({
     registrationId: id, grantId: id, municipalityId: id, categoryId: id, experienceTypeId: id, establishmentTypeId: id, listingId: id, versionId: id, photoId: id, requestId: id,
+    travelRouteId: id,
   }),
 });
 export const contextFor = (fixtures: RoleFixtures, rc: RoleCase, variant: "valid" | "empty" = "valid") => {

@@ -209,6 +209,8 @@ export const adminHomeTexts = {
   categoriesHint: "Listas cerradas",
   experienceTypes: "Tipos de experiencia",
   experienceTypesHint: "Incluye Sabores de Caldas",
+  travelRoutes: "Rutas viajeras",
+  travelRoutesHint: "Itinerarios con paradas en orden",
   telegramTitle: "Acciones en Telegram",
   telegramSubtitle: "Validaciones y permisos",
   telegramText: "La aprobación de fichas, la autorización de prestadores, la revocación de roles y la consulta de trazabilidad se realizan mediante el bot.",
@@ -240,4 +242,44 @@ export const accountTexts = {
   showNotice: "Ver aviso de privacidad",
   hideNotice: "Ocultar aviso de privacidad",
   revokeTitle: "Revocar mi autorización",
+} as const;
+
+// M16 (F040): rutas viajeras del administrador. Textos de la tabla "Textos nuevos" del contrato F040 (D-249). Los errores de
+// campo y de paradas son los del servidor y están en `src/lib/travel-route-rules.ts`.
+export const travelRouteTexts = {
+  title: "Rutas viajeras",
+  newButton: "Nueva ruta",
+  editTitle: "Editar ruta",
+  empty: "Todavía no hay rutas viajeras.",
+  summary: (municipality: string | undefined, count: number) => {
+    const stops = count === 1 ? "1 parada" : `${count} paradas`;
+    return municipality ? `${municipality} · ${stops}` : stops;
+  },
+  nameLabel: "Nombre",
+  descriptionLabel: "Descripción",
+  municipalityLabel: "Municipio (opcional)",
+  noMunicipality: "Sin municipio",
+  stopsLabel: "Paradas",
+  placeLabel: "Ficha publicada",
+  selectPlaceholder: attractionTexts.selectPlaceholder,
+  noStops: "Todavía no hay paradas.",
+  choosePlace: "Elige una ficha publicada.",
+  addStop: "Agregar parada",
+  up: "Subir",
+  down: "Bajar",
+  remove: "Quitar",
+  upLabel: (place: string) => `Subir ${place}`,
+  downLabel: (place: string) => `Bajar ${place}`,
+  removeLabel: (place: string) => `Quitar ${place}`,
+  save: "Guardar",
+  confirm: "Confirmar",
+  cancel: "Cancelar",
+  confirmCreate: (name: string) => `Vas a publicar la ruta «${name}». Será visible para los visitantes de inmediato, sin revisión. ¿Confirmas?`,
+  confirmEdit: (name: string) => `Vas a guardar los cambios de la ruta «${name}». Los visitantes los verán de inmediato. ¿Confirmas?`,
+  created: "Ruta viajera guardada.",
+  updated: "Cambios guardados.",
+  invalid: attractionTexts.invalid,
+  forbidden: "No tienes permiso para administrar rutas viajeras.",
+  loadError: "No pudimos cargar las rutas. Inténtalo de nuevo.",
+  saveError: "No pudimos guardar la ruta. Inténtalo de nuevo.",
 } as const;

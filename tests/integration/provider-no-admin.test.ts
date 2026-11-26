@@ -24,6 +24,7 @@ import {
   REQUEST_OPERATION_IDS,
   REVIEW_OPERATION_IDS,
   ROLE_CASES,
+  TRAVEL_ROUTE_OPERATION_IDS,
   roleCaseOf,
   roleRequest,
   SECRET_IDENTITY_NUMBER,
@@ -206,8 +207,8 @@ describe("paso 3: aprobar su propia ficha pendiente, a nivel de guardián (crite
   });
 });
 
-describe("matriz de las 19 operaciones (14 de F003 a F011, las 4 de revisión de F014 y la de historial de F029; criterios 7 a 10)", () => {
-  it("7 a 9: A6 con cuerpo válido y vacío da 403 forbidden, sin cambios y sin filtrar datos (38 casos)", async () => {
+describe("matriz de las 21 operaciones (14 de F003 a F011, las 4 de revisión de F014, la de historial de F029 y las 2 de F040; criterios 7 a 10)", () => {
+  it("7 a 9: A6 con cuerpo válido y vacío da 403 forbidden, sin cambios y sin filtrar datos (42 casos)", async () => {
     const table: Array<{ operacion: string; variante: string; obtenido: string }> = [];
     const secrets = [
       SECRET_REGISTRATION_NAME, SECRET_MUNICIPALITY_NAME, SECRET_IDENTITY_NUMBER, A6_IDENTITY_NUMBER,
@@ -230,11 +231,11 @@ describe("matriz de las 19 operaciones (14 de F003 a F011, las 4 de revisión de
       }
     }
     console.table(table);
-    expect(table).toHaveLength(38);
+    expect(table).toHaveLength(42);
     expect(table.filter((r) => r.obtenido !== "403 forbidden")).toEqual([]);
   });
 
-  it("10: A6b (aviso anterior) da 403 consent_required en las 19 operaciones x 2 variantes y no cambia nada", async () => {
+  it("10: A6b (aviso anterior) da 403 consent_required en las 21 operaciones x 2 variantes y no cambia nada", async () => {
     const table: Array<{ operacion: string; variante: string; obtenido: string }> = [];
     const a6b = initFor(PROVIDER_A6B);
     for (const entry of adminOnly) {
@@ -247,7 +248,7 @@ describe("matriz de las 19 operaciones (14 de F003 a F011, las 4 de revisión de
       }
     }
     console.table(table);
-    expect(table).toHaveLength(38);
+    expect(table).toHaveLength(42);
     expect(table.filter((r) => r.obtenido !== "403 consent_required")).toEqual([]);
   });
 
@@ -264,10 +265,10 @@ describe("matriz de las 19 operaciones (14 de F003 a F011, las 4 de revisión de
     }
   });
 
-  it("12: la matriz ejecutó exactamente las 19 operaciones de solo administrador, con caso en ROLE_CASES", () => {
+  it("12: la matriz ejecutó exactamente las 21 operaciones de solo administrador, con caso en ROLE_CASES", () => {
     const derived = adminOnly.map((e) => e.operationId).sort();
-    expect(derived).toHaveLength(19);
-    expect(derived, "operaciones de solo administrador vs ADMIN_OPERATION_IDS, las 4 de F014 y la de F029").toEqual([...ADMIN_OPERATION_IDS, ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID].sort());
+    expect(derived).toHaveLength(21);
+    expect(derived, "operaciones de solo administrador vs ADMIN_OPERATION_IDS, las 4 de F014, la de F029 y las 2 de F040").toEqual([...ADMIN_OPERATION_IDS, ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...TRAVEL_ROUTE_OPERATION_IDS].sort());
     // F012, F013 y F014: ROLE_CASES suma `createListing` (dos casos), las 4 operaciones de fichas gestionadas y las 4 de revisión, la de historial y las 3 de fotos de F020 (28 elementos) y F032 suma las 4 de solicitudes (32).
     const expected = [...derived, "createListing", "createListing", "listManagedListings", "getManagedListing", "saveListingDraft", "submitListingForReview", "createPhotoUpload", "registerPhoto", "removePhoto", ...REQUEST_OPERATION_IDS];
     expect(ROLE_CASES.map((c) => c.operationId).sort(), "ROLE_CASES").toEqual(expected.sort());

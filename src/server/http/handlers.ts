@@ -17,6 +17,10 @@ import {
   createInformationRequest,
   createListing,
   createMunicipality,
+  createTravelRoute,
+  getTravelRoute,
+  listTravelRoutes,
+  updateTravelRoute,
   createCatalogItem,
   createPhotoUpload,
   createProviderRegistration,
@@ -577,6 +581,51 @@ export function changeInformationRequestStatusHandler(deps: Deps) {
       const { requestId } = await context.params;
       const body: unknown = await request.json().catch(() => undefined);
       return json(await changeInformationRequestStatus(deps.db(), actor, requestId, body, deps.now()));
+    });
+}
+
+// ---- Rutas viajeras (F040) -------------------------------------------------------------------------------------
+// GET lee con el aviso vigente; POST y PUT son solo del administrador (D-211). No hay operación para eliminar (D-226).
+// Orden de las escrituras: 401, 403 `consent_required`, 403 `forbidden`, 422, 404 y 409; lo aplica el servicio.
+type TravelRouteRoute = { params: Promise<{ travelRouteId: string }> };
+
+export function listTravelRoutesHandler(deps: Deps) {
+  return (request: Request) =>
+    guarded("travel_route.list_failed", async () => {
+      const actor = authenticate(request, deps);
+      if (actor instanceof Response) return actor;
+      return json(await listTravelRoutes(deps.db(), actor, new URL(request.url).searchParams));
+    });
+}
+
+export function createTravelRouteHandler(deps: Deps) {
+  return (request: Request) =>
+    guarded("travel_route.create_failed", async () => {
+      const actor = authenticate(request, deps);
+      if (actor instanceof Response) return actor;
+      const body: unknown = await request.json().catch(() => undefined);
+      return json(await createTravelRoute(deps.db(), deps.config(), actor, body, deps.now()), 201);
+    });
+}
+
+export function getTravelRouteHandler(deps: Deps) {
+  return (request: Request, context: TravelRouteRoute) =>
+    guarded("travel_route.get_failed", async () => {
+      const actor = authenticate(request, deps);
+      if (actor instanceof Response) return actor;
+      const { travelRouteId } = await context.params;
+      return json(await getTravelRoute(deps.db(), actor, travelRouteId));
+    });
+}
+
+export function updateTravelRouteHandler(deps: Deps) {
+  return (request: Request, context: TravelRouteRoute) =>
+    guarded("travel_route.update_failed", async () => {
+      const actor = authenticate(request, deps);
+      if (actor instanceof Response) return actor;
+      const { travelRouteId } = await context.params;
+      const body: unknown = await request.json().catch(() => undefined);
+      return json(await updateTravelRoute(deps.db(), deps.config(), actor, travelRouteId, body, deps.now()));
     });
 }
 

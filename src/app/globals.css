@@ -495,6 +495,56 @@ body {
   font-weight: 400;
 }
 
+/* M16: rutas viajeras (F040). Lista y paradas como tarjetas; cada parada lleva su número escrito. */
+.screen.travel-routes ul,
+.screen.travel-routes ol {
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screen [data-testid="travel-route-item"] {
+  margin-bottom: 0.5rem;
+}
+
+.screen [data-testid="travel-route-item"] button {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.screen [data-testid="travel-route-item"] .item-name {
+  white-space: normal;
+}
+
+.screen.travel-routes li {
+  overflow-wrap: anywhere;
+}
+
+.screen [data-testid="travel-route-stop"] {
+  margin-bottom: 0.625rem;
+  padding: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--color-soft);
+  border-radius: var(--radius-card);
+}
+
+.screen [data-testid="travel-route-stop"][aria-invalid="true"] {
+  border-color: var(--color-primary-dark);
+  border-width: 2px;
+}
+
+.screen [data-testid="travel-route-stop"] .buttonrow {
+  margin-top: 0.5rem;
+}
+
+.screen [data-testid="travel-route-form"] button.block {
+  margin-top: 0.75rem;
+}
+
 /* ---------- D-206: componentes del prototipo ---------- */
 
 .sr-only {

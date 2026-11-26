@@ -8,6 +8,7 @@ import {
   HISTORY_OPERATION_ID,
   REVIEW_OPERATION_IDS,
   ROUTED_OPERATION_IDS,
+  TRAVEL_ROUTE_OPERATION_IDS,
   UNROUTED_OPERATION_IDS,
   operationIdsWithRoute,
   roleOperations,
@@ -24,9 +25,9 @@ describe("F007 criterio 15: cobertura estructural de rutas de rol", () => {
     expect(without.sort()).toEqual([...UNROUTED_OPERATION_IDS].sort());
   });
 
-  it("las operaciones de rol con route.ts son exactamente las 31 (14 de administrador, createListing, las 4 de F013, las 4 de F014, la de F029, las 3 de F020 y las 4 de F032)", () => {
+  it("las operaciones de rol con route.ts son exactamente las 33 (14 de administrador, createListing, las 4 de F013, las 4 de F014, la de F029, las 3 de F020, las 4 de F032 y las 2 de F040)", () => {
     const withRoutes = roleOps.filter((o) => withRoute.has(o.operationId)).map((o) => o.operationId);
-    expect(withRoutes).toHaveLength(31);
+    expect(withRoutes).toHaveLength(33);
     expect(withRoutes.sort()).toEqual([...ROUTED_OPERATION_IDS].sort());
   });
 
@@ -45,8 +46,8 @@ describe("F007 criterio 15: cobertura estructural de rutas de rol", () => {
     // F012: `createListing` entra a la matriz de F009 con role admin, pero su x-roles es provider y admin. F013: lo mismo con
     // `listManagedListings` (x-roles provider y admin). F014: las 4 de revisión son solo de administrador y entran a la matriz. `fromSpec`
     // suma las 4 de revisión (x-roles exactamente admin).
-    expect(fromMatrix.sort()).toEqual([...ADMIN_OPERATION_IDS, "createListing", "listManagedListings", ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID].sort());
-    expect(fromSpec.sort()).toEqual([...ADMIN_OPERATION_IDS, ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID].sort());
+    expect(fromMatrix.sort()).toEqual([...ADMIN_OPERATION_IDS, "createListing", "listManagedListings", ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...TRAVEL_ROUTE_OPERATION_IDS].sort());
+    expect(fromSpec.sort()).toEqual([...ADMIN_OPERATION_IDS, ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...TRAVEL_ROUTE_OPERATION_IDS].sort());
   });
 });
 
@@ -66,8 +67,8 @@ describe("F007 criterio 16: forma de ROLE_DENIAL_OPERATIONS", () => {
     expect([e.A1.code, e.A2.code, e.A3.code, e.A4.code, e.A5.code]).toEqual(["consent_required", "forbidden", "consent_required", "forbidden", "forbidden"]);
   });
 
-  it("las 31 con ruta declaran hasRoute true y ninguna queda sin ruta", () => {
-    expect(ROLE_DENIAL_OPERATIONS).toHaveLength(31);
+  it("las 33 con ruta declaran hasRoute true y ninguna queda sin ruta", () => {
+    expect(ROLE_DENIAL_OPERATIONS).toHaveLength(33);
     expect(ROLE_DENIAL_OPERATIONS.filter((e) => e.hasRoute).map((e) => e.operationId).sort()).toEqual([...ROUTED_OPERATION_IDS].sort());
     expect(ROLE_DENIAL_OPERATIONS.filter((e) => !e.hasRoute).map((e) => e.operationId).sort()).toEqual([...UNROUTED_OPERATION_IDS].sort());
   });
@@ -79,8 +80,8 @@ describe("F007 criterio 16: forma de ROLE_DENIAL_OPERATIONS", () => {
     }
   });
 
-  it("los casos de ROLE_CASES son los 32 (14 de administrador, createListing dos veces, las 4 de F013, las 4 de F014, la de F029, las 3 de F020 y las 4 de F032)", () => {
-    expect(ROLE_CASES).toHaveLength(32);
+  it("los casos de ROLE_CASES son los 34 (14 de administrador, createListing dos veces, las 4 de F013, las 4 de F014, la de F029, las 3 de F020, las 4 de F032 y las 2 de F040)", () => {
+    expect(ROLE_CASES).toHaveLength(34);
     expect(ROLE_CASES.map((c) => c.operationId).sort()).toEqual([...ROUTED_OPERATION_IDS, "createListing"].sort());
   });
 });

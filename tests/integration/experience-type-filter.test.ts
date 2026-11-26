@@ -152,12 +152,14 @@ describe("criterio 20: sin cambios de contrato", () => {
   const F037_MIGRATION = "supabase/migrations/20261121120000_f037_request_delete.sql";
   // D-197: F038 agrega la cuarta migración nueva (plazo de eliminación y función de borrado).
   const F038_MIGRATION = "supabase/migrations/20261121130000_f038_retention.sql";
-  it("api/openapi.yaml y supabase/migrations no cambian respecto del commit de partida, salvo las migraciones de F030, F032, F037 y F038", () => {
+  // D-249 (fila 10): F040 agrega la quinta migración nueva (rutas viajeras).
+  const F040_MIGRATION = "supabase/migrations/20261126100000_f040_travel_routes.sql";
+  it("api/openapi.yaml y supabase/migrations no cambian respecto del commit de partida, salvo las migraciones de F030, F032, F037, F038 y F040", () => {
     // D-201 y D-241: en openapi.yaml solo se admiten los commits 9cd8a4d (retiro de cron/outbox) y b5a16cf (contrato 0.4.0).
     expect(() => execFileSync("git", ["diff", "--exit-code", "2c4843d", "9cd8a4d~1", "--", "api/openapi.yaml"])).not.toThrow();
     expect(() => execFileSync("git", ["diff", "--exit-code", "9cd8a4d", "b5a16cf~1", "--", "api/openapi.yaml"])).not.toThrow();
     expect(() => execFileSync("git", ["diff", "--exit-code", "b5a16cf", "--", "api/openapi.yaml"])).not.toThrow();
     const changes = execFileSync("git", ["diff", "--name-status", "2c4843d", "--", "supabase/migrations"]).toString().trim().split("\n").filter(Boolean);
-    expect(changes).toEqual([`A\t${F030_MIGRATION}`, `A\t${F032_MIGRATION}`, `A\t${F037_MIGRATION}`, `A\t${F038_MIGRATION}`]);
+    expect(changes).toEqual([`A\t${F030_MIGRATION}`, `A\t${F032_MIGRATION}`, `A\t${F037_MIGRATION}`, `A\t${F038_MIGRATION}`, `A\t${F040_MIGRATION}`]);
   });
 });

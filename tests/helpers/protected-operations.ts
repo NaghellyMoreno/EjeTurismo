@@ -11,6 +11,10 @@ import {
   createListingHandler,
   changeInformationRequestStatusHandler,
   createPhotoUploadHandler,
+  createTravelRouteHandler,
+  getTravelRouteHandler,
+  listTravelRoutesHandler,
+  updateTravelRouteHandler,
   getInformationRequestHandler,
   listMyBusinessInformationRequestsHandler,
   replyToInformationRequestHandler,
@@ -112,6 +116,12 @@ export const PROTECTED_OPERATIONS: ProtectedOperation[] = [
   { operationId: "getInformationRequest", method: "GET", path: `/api/v1/information-requests/${ID}`, handler: h(getInformationRequestHandler), role: "provider", hasBody: false, opening: 403 },
   { operationId: "replyToInformationRequest", method: "POST", path: `/api/v1/information-requests/${ID}/replies`, handler: h(replyToInformationRequestHandler), role: "provider", hasBody: true, opening: 403 },
   { operationId: "changeInformationRequestStatus", method: "POST", path: `/api/v1/information-requests/${ID}/status-changes`, handler: h(changeInformationRequestStatusHandler), role: "provider", hasBody: true, opening: 403 },
+  // F040: rutas viajeras. Crear y editar, solo administrador; listar y ver, cualquier cuenta con el aviso vigente. Con un cuerpo vacío la
+  // apertura normal de las escrituras es 422; ver una ruta inexistente, 404.
+  { operationId: "listTravelRoutes", method: "GET", path: "/api/v1/travel-routes", handler: h(listTravelRoutesHandler), role: "consented", hasBody: false },
+  { operationId: "createTravelRoute", method: "POST", path: "/api/v1/travel-routes", handler: h(createTravelRouteHandler), role: "admin", hasBody: true },
+  { operationId: "getTravelRoute", method: "GET", path: `/api/v1/travel-routes/${ID}`, handler: h(getTravelRouteHandler), role: "consented", hasBody: false, opening: 404 },
+  { operationId: "updateTravelRoute", method: "PUT", path: `/api/v1/travel-routes/${ID}`, handler: h(updateTravelRouteHandler), role: "admin", hasBody: true },
 ];
 
 // Los 38 operationId: los 23 de F009 (criterio 1), `createListing` y `listPublishedListings` de F012 (criterio 17, D-136), las 4 de F013 (criterio 28) las 4 de F014 (criterio 15), la de F029 (criterio 17) y las 4 de F020 (criterio 20).
@@ -127,11 +137,13 @@ export const EXPECTED_OPERATION_IDS = [
 ];
 EXPECTED_OPERATION_IDS.push("createInformationRequest"); // F030
 EXPECTED_OPERATION_IDS.push("listMyBusinessInformationRequests", "getInformationRequest", "replyToInformationRequest", "changeInformationRequestStatus"); // F032
+EXPECTED_OPERATION_IDS.push("listTravelRoutes", "createTravelRoute", "getTravelRoute", "updateTravelRoute"); // F040
 
 // Parámetros de ruta de cualquier operación (los manejadores leen solo el suyo).
 export const routeContext = () => ({
   params: Promise.resolve({
     registrationId: ID, grantId: ID, municipalityId: ID, categoryId: ID, experienceTypeId: ID, establishmentTypeId: ID, listingId: ID, versionId: ID, photoId: ID, requestId: ID,
+    travelRouteId: ID,
   }),
 });
 
