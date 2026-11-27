@@ -641,6 +641,24 @@ test("25: cuando una recarga posterior funciona, el aviso de carga desaparece y 
   await expect(page.getByText(LOAD_ERROR)).toHaveCount(0);
 });
 
+// D-254: la confirmación repite el nombre, que admite 100 caracteres sin ningún espacio donde partir la línea.
+test("30: a 320 px, un nombre de 100 caracteres sin espacios no desborda la confirmación", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const name = "N".repeat(100);
+  await openNew(page);
+  await fill(page, name);
+  await addStop(page, LABEL.attraction);
+  await addStop(page, LABEL.establishment);
+  await button(page, "Guardar").click();
+  await expect(page.getByRole("alertdialog")).toContainText(name);
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    const text = document.getElementById("travel-route-confirm-text")!;
+    return { page: root.scrollWidth - root.clientWidth, text: text.scrollWidth - text.clientWidth };
+  });
+  expect(overflow).toEqual({ page: 0, text: 0 });
+});
+
 test("30: cada campo tiene etiqueta y los botones de cada parada nombran su ficha", async ({ page }) => {
   await openNew(page);
   for (const field of [nameField(page), descriptionField(page), municipalityField(page), placeField(page)]) await expect(field).toHaveCount(1);

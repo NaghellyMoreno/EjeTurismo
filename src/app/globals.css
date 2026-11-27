@@ -520,7 +520,8 @@ body {
   white-space: normal;
 }
 
-.screen.travel-routes li {
+.screen.travel-routes li,
+.screen.travel-routes [role="alertdialog"] p {
   overflow-wrap: anywhere;
 }
 
