@@ -11,7 +11,8 @@ const dbProject = (name: string) => ({
     setupFiles: ["tests/helpers/db-env.ts"],
     // Comparten una sola base por proyecto: los archivos corren uno tras otro.
     fileParallelism: false,
-    testTimeout: 20000,
+    // D-253: 60 s, porque recrear bases temporales puede esperar más de 20 s un checkpoint de PostgreSQL.
+    testTimeout: 60000,
     hookTimeout: 60000,
   },
 });
