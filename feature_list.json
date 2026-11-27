@@ -624,7 +624,7 @@
       "Intentar crear otra ruta con el mismo nombre y verificar que se rechaza como duplicado (Inferido)",
       "Verificar que la creación y la edición quedan registradas con fecha y administrador responsable (sección 3.12)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F041",
