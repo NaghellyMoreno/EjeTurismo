@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, House, LayoutGrid, Plus, UserRound } from "lucide-react";
+import { FileText, House, LayoutGrid, Map as MapIcon, Plus, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -53,10 +53,11 @@ type Tab = { href: string; label: string; icon: typeof House; special?: boolean 
 // Pestañas según el rol que informa `getMe`; el administrador prevalece sobre el prestador (D-116).
 function tabsFor(me: Me): Tab[] {
   const home: Tab = { href: "/", label: t.nav.home, icon: House };
+  const map: Tab = { href: "/mapa", label: t.nav.map, icon: MapIcon };
   const account: Tab = { href: "/cuenta", label: t.nav.account, icon: UserRound };
-  if (me.roles.includes("admin")) return [home, { href: "/catalogos", label: t.nav.catalogs, icon: LayoutGrid }, { href: "/atractivos", label: t.nav.create, icon: Plus, special: true }, account];
-  if (me.roles.includes("provider")) return [home, { href: "/fichas", label: t.nav.listings, icon: FileText }, { href: "/fichas/nueva", label: t.nav.create, icon: Plus, special: true }, account];
-  return [home, account];
+  if (me.roles.includes("admin")) return [home, { href: "/catalogos", label: t.nav.catalogs, icon: LayoutGrid }, { href: "/atractivos", label: t.nav.create, icon: Plus, special: true }, map, account];
+  if (me.roles.includes("provider")) return [home, { href: "/fichas", label: t.nav.listings, icon: FileText }, { href: "/fichas/nueva", label: t.nav.create, icon: Plus, special: true }, map, account];
+  return [home, map, account];
 }
 
 const isActive = (pathname: string, href: string) =>
@@ -69,6 +70,12 @@ export function MiniAppShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const handlers = useRef<BackHandler[]>([]);
   const [handlerCount, setHandlerCount] = useState(0);
+  // Entradas de historial que ya existían al abrir la Mini App: volver solo retrocede entre sus pantallas.
+  const entryLength = useRef(0);
+
+  useEffect(() => {
+    entryLength.current = window.history.length;
+  }, []);
 
   useEffect(() => {
     const initData = webApp()?.initData ?? "";
@@ -98,7 +105,8 @@ export function MiniAppShell({ children }: { children: ReactNode }) {
   const goBack = useCallback(() => {
     const top = handlers.current[handlers.current.length - 1];
     if (top?.()) return;
-    if (window.history.length > 1) router.back();
+    // Abierta directamente en una pantalla (por ejemplo, el mapa desde el bot), volver lleva al inicio (F047).
+    if (window.history.length > entryLength.current) router.back();
     else router.push("/");
   }, [router]);
 

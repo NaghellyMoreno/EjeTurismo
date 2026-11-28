@@ -38,6 +38,7 @@
     "@vercel/blob": "^2.9.0",
     "grammy": "^1.46.0",
     "kysely": "~0.29.9",
+    "leaflet": "1.9.4",
     "lucide-react": "^1.80.0",
     "next": "^16.4.6",
     "openapi-fetch": "^0.17.0",
@@ -49,6 +50,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@redocly/cli": "^2.78.0",
+    "@types/leaflet": "~1.9.23",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",

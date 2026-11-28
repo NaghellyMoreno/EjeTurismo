@@ -93,7 +93,7 @@ describe("B06 y B02 mínimos (criterios 1, 15 y 22)", () => {
       t.clear();
       await t.send(start(id));
       expect(t.texts()).toEqual([adminMenu]);
-      expect(buttonsOf(t.messages()[0].payload)).toEqual([...ADMIN_MENU_BUTTONS.slice(0, 4), "Revocar rol", es.menu.exploreButton, es.travelRoutes.button, es.selfRevoke.button]);
+      expect(buttonsOf(t.messages()[0].payload)).toEqual([...ADMIN_MENU_BUTTONS.slice(0, 4), "Revocar rol", es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.selfRevoke.button]);
       expect(callbacksOf(t.messages()[0])[0].callback_data).toBe("adm:list");
     }
   });
@@ -102,7 +102,7 @@ describe("B06 y B02 mínimos (criterios 1, 15 y 22)", () => {
     await makeProvider(owner, USER_APPROVE);
     await t.send(start(USER_APPROVE));
     expect(t.texts()).toEqual(providerMenu);
-    expect(t.messages().flatMap((m) => buttonsOf(m.payload))).toEqual([es.menu.myListings, es.providerRequests.menuButton, es.menu.exploreButton, es.travelRoutes.button, es.selfRevoke.button]);
+    expect(t.messages().flatMap((m) => buttonsOf(m.payload))).toEqual([es.menu.myListings, es.providerRequests.menuButton, es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.selfRevoke.button]);
     expect(t.texts()).not.toContain(es.provider.pending);
   });
 
@@ -111,13 +111,13 @@ describe("B06 y B02 mínimos (criterios 1, 15 y 22)", () => {
     await pendingFor(owner, USER_REJECT, { status: "rejected", number: NUMBER_2, type: "PA" });
     await t.send(start(USER_REJECT));
     expect(t.texts()).toEqual([noRoleMenu]);
-    expect(t.messages().flatMap((m) => buttonsOf(m.payload))).toEqual([es.menu.exploreButton, es.travelRoutes.button, es.menu.registerButton, es.selfRevoke.button]);
+    expect(t.messages().flatMap((m) => buttonsOf(m.payload))).toEqual([es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.menu.registerButton, es.selfRevoke.button]);
   });
 
   it("una cuenta con registro aprobado no ve el botón de registrarse", async () => {
     await pendingFor(owner, USER_REJECT, { status: "approved", number: NUMBER_2, type: "PA" });
     await t.send(start(USER_REJECT));
-    expect(t.messages().flatMap((m) => buttonsOf(m.payload))).toEqual([es.menu.exploreButton, es.travelRoutes.button, es.selfRevoke.button]);
+    expect(t.messages().flatMap((m) => buttonsOf(m.payload))).toEqual([es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.selfRevoke.button]);
   });
 });
 

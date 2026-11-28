@@ -223,7 +223,7 @@ export const listingEditTexts = {
 export const shellTexts = {
   goHome: "Volver al inicio",
   navLabel: "Navegación principal",
-  nav: { home: "Inicio", listings: "Fichas", catalogs: "Catálogos", create: "Crear", account: "Cuenta" },
+  nav: { home: "Inicio", listings: "Fichas", catalogs: "Catálogos", create: "Crear", map: "Mapa", account: "Cuenta" },
 } as const;
 
 export const providerHomeTexts = {
@@ -262,6 +262,21 @@ export const adminHomeTexts = {
 export const visitorHomeTexts = {
   kicker: "Exploración turística",
   hero: "Descubre Caldas desde Telegram.",
+  map: "Ver el mapa",
+} as const;
+
+// M14 (F047): textos aprobados en D-268 y la atribución de D-238. "Ver ubicación", "Cargando…" y la sesión vencida ya existen.
+export const mapTexts = {
+  title: "Mapa",
+  label: "Mapa de lugares publicados",
+  empty: "Todavía no hay lugares en el mapa.",
+  loadError: "No pudimos cargar los lugares del mapa. Inténtalo de nuevo.",
+  retry: "Reintentar",
+  imagesError: "No pudimos cargar las imágenes del mapa. Inténtalo de nuevo en unos minutos.",
+  zoomIn: "Acercar",
+  zoomOut: "Alejar",
+  close: "Cerrar",
+  attribution: "© OpenStreetMap contributors",
 } as const;
 
 export const wizardTexts = {

@@ -1,0 +1,1125 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, type Locator, type Page, type Request, type Route, test } from "@playwright/test";
+import type { Pool } from "pg";
+import { ownerPool, resetDb } from "../helpers/db";
+import { CONTACT, MAPS_URL } from "../helpers/listing-data";
+import { A, addMunicipality, addPlace, addVersion, B, MUNICIPALITY_NAME, PEOPLE, seedMapWorld, type MapWorld, type Point } from "../helpers/map";
+import { signInitData } from "../helpers/telegram";
+
+// F047: M14 (`/mapa`), su entrada en la Mini App y la red del mapa. Ninguna prueba contacta a OpenStreetMap: toda petición a un
+// host terminado en openstreetmap.org se intercepta. Los textos se escriben letra por letra, como los aprueba el contrato (D-268).
+const T = {
+  title: "Mapa",
+  label: "Mapa de lugares publicados",
+  empty: "Todavía no hay lugares en el mapa.",
+  loadError: "No pudimos cargar los lugares del mapa. Inténtalo de nuevo.",
+  retry: "Reintentar",
+  tiles: "No pudimos cargar las imágenes del mapa. Inténtalo de nuevo en unos minutos.",
+  zoomIn: "Acercar",
+  zoomOut: "Alejar",
+  close: "Cerrar",
+  location: "Ver ubicación",
+  attribution: "© OpenStreetMap contributors",
+  viewMap: "Ver el mapa",
+  loading: "Cargando…",
+  sessionExpired: "Tu sesión venció o no se pudo verificar. Cierra la Mini App y ábrela de nuevo desde el bot.",
+};
+const COPYRIGHT = "https://www.openstreetmap.org/copyright";
+const TILE = /^https:\/\/tile\.openstreetmap\.org\/(\d+)\/(\d+)\/(\d+)\.png$/;
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const MARKERS = "/api/v1/public/map-markers";
+
+let owner: Pool;
+let world: MapWorld;
+test.beforeAll(async ({ request }) => {
+  owner = ownerPool();
+  await request.get("/mapa", { timeout: 60_000 });
+});
+test.afterAll(async () => {
+  await resetDb(owner);
+  await owner.end();
+});
+test.beforeEach(async () => {
+  await resetDb(owner);
+  world = await seedMapWorld(owner);
+});
+
+const place = (name: string, coordinates: Point | null = A, extra: Partial<Parameters<typeof addPlace>[2]> = {}) =>
+  addPlace(owner, world, { name, coordinates, kind: "attraction", ...extra });
+
+// ---- Telegram y OpenStreetMap simulados -------------------------------------------------------------------------
+
+type TileHandler = (route: Route, index: number) => unknown;
+const tilesOk: TileHandler = (route) => route.fulfill({ contentType: "image/png", body: PNG });
+const tilesAbort: TileHandler = (route) => route.abort();
+const tiles503: TileHandler = (route) => route.fulfill({ status: 503, contentType: "text/plain", body: "no disponible" });
+const tilesHang: TileHandler = () => undefined;
+
+interface OpenOptions {
+  initData?: string;
+  path?: string;
+  openLink?: boolean;
+  swipes?: boolean;
+}
+
+async function open(page: Page, userId: number | null = PEOPLE.visitor, options: OpenOptions = {}) {
+  const initData = options.initData ?? (userId === null ? "" : signInitData({ userId }));
+  await page.unroute("https://telegram.org/js/telegram-web-app.js");
+  await page.route("https://telegram.org/js/telegram-web-app.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `const back = []; window.__back = () => back.slice().forEach((callback) => callback()); window.__links = []; window.__swipes = [];
+        window.Telegram = { WebApp: { initData: ${JSON.stringify(initData)}, ready() {}, BackButton: {
+          show() {}, hide() {}, onClick(c) { back.push(c); }, offClick(c) { const i = back.indexOf(c); if (i >= 0) back.splice(i, 1); } } } };
+        if (${options.openLink === true}) window.Telegram.WebApp.openLink = (url) => window.__links.push(url);
+        if (${options.swipes === true}) Object.assign(window.Telegram.WebApp, { disableVerticalSwipes() { window.__swipes.push("disable"); }, enableVerticalSwipes() { window.__swipes.push("enable"); } });`,
+    }),
+  );
+  await page.goto(options.path ?? "/mapa");
+}
+
+// Intercepta OpenStreetMap y Google Maps. `tiles.handler` se puede cambiar durante la prueba.
+async function intercept(page: Page, handler: TileHandler = tilesOk) {
+  const tiles = { handler, count: 0 };
+  await page.context().route(
+    (url) => url.hostname.endsWith("openstreetmap.org"),
+    (route) =>
+      new URL(route.request().url()).hostname === "tile.openstreetmap.org"
+        ? tiles.handler(route, tiles.count++)
+        : route.fulfill({ contentType: "text/html", body: "<title>Derechos de autor ficticios</title>" }),
+  );
+  await page.context().route(
+    (url) => url.hostname === "maps.app.goo.gl",
+    (route) => route.fulfill({ contentType: "text/html", body: "<title>Ubicación ficticia</title>" }),
+  );
+  return tiles;
+}
+
+function requests(page: Page) {
+  const all: Request[] = [];
+  page.on("request", (request) => void all.push(request));
+  const urls = () => all.map((r) => new URL(r.url()));
+  return {
+    all,
+    osm: () => urls().filter((u) => u.hostname.endsWith("openstreetmap.org")),
+    tiles: () =>
+      urls().flatMap((u) => {
+        const m = TILE.exec(u.href);
+        return m ? [{ z: Number(m[1]), x: Number(m[2]), y: Number(m[3]) }] : [];
+      }),
+    api: (path: string) => urls().filter((u) => u.pathname === path),
+  };
+}
+
+const screen = (page: Page) => page.getByTestId("map-screen");
+const map = (page: Page) => page.getByRole("region", { name: T.label, exact: true });
+const markers = (page: Page) => page.locator("img.leaflet-marker-icon");
+const popup = (page: Page) => page.locator(".leaflet-popup");
+const attribution = (page: Page) => page.locator(".leaflet-control-attribution");
+const loadedTiles = (page: Page) => page.locator("img.leaflet-tile-loaded");
+const tilesAlert = (page: Page) => page.getByRole("alert").filter({ hasText: T.tiles });
+const button = (scope: Page | Locator, name: string) => scope.getByRole("button", { name, exact: true });
+const location = (page: Page) => popup(page).getByRole("link", { name: T.location, exact: true });
+const nav = (page: Page) => page.getByTestId("bottom-nav");
+const telegramBack = (page: Page) => page.evaluate(() => (window as unknown as { __back: () => void }).__back());
+const links = (page: Page) => page.evaluate(() => (window as unknown as { __links: string[] }).__links);
+const swipes = (page: Page) => page.evaluate(() => (window as unknown as { __swipes: string[] }).__swipes);
+
+// Todas las imágenes del mapa pedidas han terminado (con o sin fallo).
+const settled = (page: Page) =>
+  expect.poll(() => page.locator("img.leaflet-tile").evaluateAll((images) => images.length > 0 && images.every((i) => (i as HTMLImageElement).complete))).toBe(true);
+async function ready(page: Page, count?: number) {
+  await expect(map(page)).toBeVisible();
+  await expect(loadedTiles(page).first()).toBeAttached();
+  if (count !== undefined) await expect(markers(page)).toHaveCount(count);
+  await settled(page);
+}
+
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+async function inside(inner: Locator, outer: Locator) {
+  const [i, o] = [await box(inner), await box(outer)];
+  return i.x >= o.x - 0.5 && i.y >= o.y - 0.5 && i.x + i.width <= o.x + o.width + 0.5 && i.y + i.height <= o.y + o.height + 0.5;
+}
+// Punto del marcador: el centro del borde inferior del ícono.
+async function anchor(marker: Locator) {
+  const b = await box(marker);
+  return { x: b.x + b.width / 2, y: b.y + b.height };
+}
+function tileOf({ latitude, longitude }: Point, z: number) {
+  const rad = (latitude * Math.PI) / 180;
+  return { x: Math.floor(((longitude + 180) / 360) * 2 ** z), y: Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * 2 ** z) };
+}
+const near = (tile: { z: number; x: number; y: number }, point: Point) => {
+  const t = tileOf(point, tile.z);
+  return Math.abs(tile.x - t.x) <= 3 && Math.abs(tile.y - t.y) <= 3;
+};
+async function zoomToLimit(page: Page, name: string) {
+  const control = button(page, name);
+  for (let i = 0; i < 25 && (await control.getAttribute("aria-disabled")) !== "true"; i++) {
+    await control.click();
+    await page.waitForTimeout(400);
+  }
+  await expect(control).toHaveAttribute("aria-disabled", "true");
+}
+const pageErrors = (page: Page) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => void errors.push(error.message));
+  return errors;
+};
+
+// ---- Paso 1: apertura y entradas (criterios 4 y 5) --------------------------------------------------------------
+
+test("4: una cuenta sin rol abre /mapa y ve el mapa de OpenStreetMap con su atribución", async ({ page }) => {
+  await intercept(page);
+  const errors = pageErrors(page);
+  const calls = requests(page);
+  await open(page);
+  await expect(page.getByRole("heading", { name: T.title, level: 1, exact: true })).toBeVisible();
+  await ready(page);
+  await expect(map(page)).toHaveClass(/leaflet-container/);
+  expect(calls.tiles().length).toBeGreaterThan(0);
+  expect(await loadedTiles(page).first().evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(attribution(page)).toHaveText(T.attribution);
+  await expect(attribution(page).getByRole("link", { name: T.attribution, exact: true })).toHaveAttribute("href", COPYRIGHT);
+  await expect(screen(page)).not.toContainText("Leaflet");
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+const NAV = {
+  visitor: ["Inicio", "Mapa", "Cuenta"],
+  provider: ["Inicio", "Fichas", "Crear", "Mapa", "Cuenta"],
+  admin: ["Inicio", "Catálogos", "Crear", "Mapa", "Cuenta"],
+};
+const ROLES: [string, number, string[]][] = [
+  ["sin rol", PEOPLE.visitor, NAV.visitor],
+  ["registro pendiente", PEOPLE.pending, NAV.visitor],
+  ["rol de prestador revocado", PEOPLE.revokedProvider, NAV.visitor],
+  ["prestador", PEOPLE.provider, NAV.provider],
+  ["administrador", PEOPLE.admin, NAV.admin],
+];
+
+for (const [label, userId, tabs] of ROLES) {
+  test(`5: barra inferior de ${label}`, async ({ page }) => {
+    await intercept(page);
+    await open(page, userId);
+    await expect(nav(page).getByRole("link")).toHaveText(tabs);
+    const tab = nav(page).getByRole("link", { name: "Mapa", exact: true });
+    await expect(tab).toHaveAttribute("href", "/mapa");
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(nav(page).locator("[aria-current='page']")).toHaveCount(1);
+  });
+}
+
+for (const [label, userId, view] of [
+  ["sin registro", PEOPLE.visitor, "register-hint"],
+  ["registro pendiente", PEOPLE.pending, "registration-pending"],
+  ["rol revocado", PEOPLE.revokedProvider, "role-revoked"],
+] as const) {
+  test(`5: el inicio sin rol (${label}) enlaza "${T.viewMap}" y volver regresa al inicio`, async ({ page }) => {
+    await intercept(page);
+    await open(page, userId, { path: "/" });
+    await expect(page.getByTestId(view)).toBeVisible();
+    const link = page.getByTestId("miniapp-home").getByRole("link", { name: T.viewMap, exact: true });
+    await expect(link).toHaveAttribute("href", "/mapa");
+    await link.click();
+    await expect(page).toHaveURL(/\/mapa$/);
+    await ready(page);
+    await telegramBack(page);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId(view)).toBeVisible();
+  });
+}
+
+for (const [label, userId, view] of [["prestador", PEOPLE.provider, "role-provider"], ["administrador", PEOPLE.admin, "role-admin"]] as const) {
+  test(`5: el inicio de ${label} no gana enlaces al mapa; la pestaña lo abre y volver regresa`, async ({ page }) => {
+    await intercept(page);
+    await open(page, userId, { path: "/" });
+    await expect(page.getByTestId(view)).toBeVisible();
+    await expect(page.getByTestId("miniapp-home").locator("a[href='/mapa']")).toHaveCount(0);
+    await expect(page.getByText(T.viewMap)).toHaveCount(0);
+    await nav(page).getByRole("link", { name: "Mapa", exact: true }).click();
+    await ready(page);
+    await telegramBack(page);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId(view)).toBeVisible();
+  });
+}
+
+for (const [label, userId] of [["sin rol", PEOPLE.visitor], ["prestador", PEOPLE.provider], ["administrador", PEOPLE.admin]] as const) {
+  test(`5: con /mapa abierta directamente (${label}), volver lleva al inicio`, async ({ page }) => {
+    await intercept(page);
+    await open(page, userId);
+    await ready(page);
+    await expect(nav(page)).toBeVisible();
+    await telegramBack(page);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("miniapp-home")).toBeVisible();
+  });
+}
+
+// ---- Pasos 2 a 4: marcadores y encuadre (criterios 8, 9, 10, 12 y 14) ------------------------------------------
+
+test("8: tres fichas publicadas, tres marcadores con su nombre y el ícono propio", async ({ page, baseURL }) => {
+  const names = ["Atractivo Marcado", "Establecimiento Marcado", "Ruta Marcada"];
+  await place(names[0], A);
+  await place(names[1], { latitude: 5.08, longitude: -75.5 }, { kind: "establishment" });
+  await place(names[2], { latitude: 5.05, longitude: -75.53 }, { kind: "route_experience" });
+  await intercept(page);
+  await open(page);
+  await ready(page, 3);
+  for (const name of names) await expect(button(map(page), name)).toHaveCount(1);
+  for (const marker of await markers(page).all()) {
+    await expect(marker).toBeVisible();
+    expect(await marker.evaluate((i) => [(i as HTMLImageElement).src, (i as HTMLImageElement).naturalWidth > 0])).toEqual([`${baseURL}/map-marker.svg`, true]);
+  }
+  await expect(page.getByText(T.empty)).toHaveCount(0);
+});
+
+test("9: con fichas lejanas los dos marcadores quedan dentro de la vista", async ({ page }) => {
+  await place("Cerca De Casa", A);
+  await place("Muy Lejos", B);
+  await intercept(page);
+  await open(page);
+  await ready(page, 2);
+  for (const marker of await markers(page).all()) expect(await inside(marker, map(page))).toBe(true);
+});
+
+test("9: con una sola ficha queda centrada y el encuadre usa zoom 15", async ({ page }) => {
+  await place("Única Ficha", A);
+  await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page, 1);
+  await page.waitForLoadState("networkidle");
+  const [point, view] = [await anchor(markers(page)), await box(map(page))];
+  expect(Math.abs(point.x - (view.x + view.width / 2))).toBeLessThanOrEqual(2);
+  expect(Math.abs(point.y - (view.y + view.height / 2))).toBeLessThanOrEqual(2);
+  expect(calls.tiles().length).toBeGreaterThan(0);
+  expect([...new Set(calls.tiles().map((t) => t.z))]).toEqual([15]);
+});
+
+test("9: sin fichas se ve el mapa de Manizales con zoom 12 y el mensaje", async ({ page }) => {
+  await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page, 0);
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(T.empty, { exact: true })).toBeVisible();
+  expect([...new Set(calls.tiles().map((t) => t.z))]).toEqual([12]);
+  expect(calls.tiles()).toContainEqual({ z: 12, ...tileOf(A, 12) });
+  expect(calls.tiles().every((t) => near(t, A))).toBe(true);
+});
+
+test("9a: dos fichas casi en el mismo sitio quedan en la vista con zoom 15", async ({ page }) => {
+  await place("Vecina Uno", A);
+  await place("Vecina Dos", { latitude: A.latitude + 0.00005, longitude: A.longitude + 0.00005 });
+  await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page, 2);
+  await page.waitForLoadState("networkidle");
+  for (const marker of await markers(page).all()) expect(await inside(marker, map(page))).toBe(true);
+  expect([...new Set(calls.tiles().map((t) => t.z))]).toEqual([15]);
+});
+
+test("9b: se acerca hasta zoom 19, donde Acercar queda deshabilitado", async ({ page }) => {
+  await place("Ficha Del Límite", A);
+  await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page, 1);
+  await zoomToLimit(page, T.zoomIn);
+  await button(page, T.zoomIn).click({ force: true });
+  await page.waitForLoadState("networkidle");
+  expect(Math.max(...calls.tiles().map((t) => t.z))).toBe(19);
+});
+
+test("9c: con fichas en los extremos hay dos marcadores y ningún error", async ({ page }) => {
+  await place("Extremo Norte", { latitude: 90, longitude: 180 });
+  await place("Extremo Sur", { latitude: -90, longitude: -180 });
+  await intercept(page);
+  const errors = pageErrors(page);
+  await open(page);
+  await ready(page, 2);
+  await page.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
+});
+
+test("10: dos fichas en el mismo punto: la ventana lista las dos en el orden de la API", async ({ page }) => {
+  const second = await addMunicipality(owner, "Municipio Ficticio Segundo");
+  await place("Zócalo Compartido", A, { municipalityId: second });
+  await place("Ábside Compartido", A);
+  await intercept(page);
+  await open(page);
+  await ready(page, 2);
+  const point = await anchor(markers(page).first());
+  await page.mouse.click(point.x, point.y - 20);
+  await expect(popup(page)).toHaveCount(1);
+  const entries = popup(page).getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  for (const [index, [name, municipality]] of [["Ábside Compartido", MUNICIPALITY_NAME], ["Zócalo Compartido", "Municipio Ficticio Segundo"]].entries()) {
+    await expect(entries.nth(index)).toContainText(name);
+    await expect(entries.nth(index)).toContainText(municipality);
+    await expect(entries.nth(index).getByRole("link", { name: T.location, exact: true })).toHaveAttribute("href", MAPS_URL);
+  }
+});
+
+test("12: solo la ficha publicada con coordenadas tiene marcador", async ({ page }) => {
+  await place("Visible En El Mapa", A);
+  await place("Publicada Sin Punto", null);
+  await place("Ficha En Borrador", A, { status: "draft", kind: "establishment" });
+  await place("Ficha Pendiente", B, { status: "pending", kind: "establishment" });
+  await intercept(page);
+  await open(page);
+  await ready(page, 1);
+  await expect(button(map(page), "Visible En El Mapa")).toHaveCount(1);
+});
+
+test("14: con un cambio pendiente el marcador y el encuadre siguen en las coordenadas publicadas", async ({ page }) => {
+  const { listingId } = await place("Nombre Publicado", A, { kind: "establishment" });
+  await addVersion(owner, world, { listingId, number: 2, status: "pending", name: "Nombre Pendiente", coordinates: B, kind: "establishment" });
+  await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page, 1);
+  await markers(page).click();
+  await expect(popup(page)).toContainText("Nombre Publicado");
+  await expect(screen(page)).not.toContainText("Nombre Pendiente");
+  await page.waitForLoadState("networkidle");
+  expect(calls.tiles().length).toBeGreaterThan(0);
+  expect(calls.tiles().every((t) => near(t, A))).toBe(true);
+  expect(calls.tiles().some((t) => near(t, B))).toBe(false);
+});
+
+// ---- Paso 5: ventana del marcador (criterios 15 a 17) ----------------------------------------------------------
+
+test("15: la ventana muestra solo nombre, municipio, Ver ubicación y Cerrar", async ({ page }) => {
+  const { listingId } = await place("Mirador De La Ventana", A, { kind: "establishment" });
+  await intercept(page);
+  const calls = requests(page);
+  await open(page, PEOPLE.provider);
+  await ready(page, 1);
+  await markers(page).click();
+  await expect(popup(page)).toBeVisible();
+  await expect(popup(page)).toContainText("Mirador De La Ventana");
+  await expect(popup(page)).toContainText(MUNICIPALITY_NAME);
+  await expect(location(page)).toHaveAttribute("href", MAPS_URL);
+  await expect(popup(page).getByRole("link")).toHaveCount(1);
+  await expect(popup(page).getByRole("button")).toHaveCount(1);
+  await expect(button(popup(page), T.close)).toHaveCount(1);
+  await expect(popup(page).locator("img, input, select, textarea, button")).toHaveCount(0);
+  const text = (await popup(page).innerText()).replace(/\s+/g, " ").trim();
+  expect(text.replace("×", "").trim()).toBe(`Mirador De La Ventana ${MUNICIPALITY_NAME} ${T.location}`);
+  for (const secret of [CONTACT, "Descripción", "8:00", String(A.latitude), String(A.longitude)]) expect(text).not.toContain(secret);
+  const hrefs = await page.locator("[href]").evaluateAll((elements) => elements.map((e) => e.getAttribute("href")));
+  expect(hrefs.filter((href) => href!.includes(listingId))).toEqual([]);
+  await popup(page).getByText("Mirador De La Ventana", { exact: true }).click();
+  await popup(page).getByText(MUNICIPALITY_NAME, { exact: true }).click();
+  await expect(page).toHaveURL(/\/mapa$/);
+  await expect(popup(page)).toBeVisible();
+  expect(calls.all.filter((r) => new URL(r.url()).pathname.startsWith("/api/v1/public/listings"))).toEqual([]);
+});
+
+test("16: con openLink cada pulsación hace una sola llamada, sin páginas nuevas ni cambio de URL", async ({ page }) => {
+  await place("Ficha Con Enlace", A);
+  await intercept(page);
+  await open(page, PEOPLE.visitor, { openLink: true });
+  await ready(page, 1);
+  await markers(page).click();
+  const opened: Page[] = [];
+  page.context().on("page", (p) => void opened.push(p));
+  await location(page).click();
+  expect(await links(page)).toEqual([MAPS_URL]);
+  await location(page).click();
+  expect(await links(page)).toEqual([MAPS_URL, MAPS_URL]);
+  await location(page).press("Enter");
+  expect(await links(page)).toEqual([MAPS_URL, MAPS_URL, MAPS_URL]);
+  await attribution(page).getByRole("link").click();
+  expect(await links(page)).toEqual([MAPS_URL, MAPS_URL, MAPS_URL, COPYRIGHT]);
+  await attribution(page).getByRole("link").click();
+  expect(await links(page)).toEqual([MAPS_URL, MAPS_URL, MAPS_URL, COPYRIGHT, COPYRIGHT]);
+  await page.waitForTimeout(500);
+  expect(opened).toEqual([]);
+  expect(page.context().pages()).toHaveLength(1);
+  await expect(page).toHaveURL(/\/mapa$/);
+});
+
+test("16: sin openLink los enlaces abren una página nueva", async ({ page }) => {
+  await place("Ficha Con Enlace", A);
+  await intercept(page);
+  await open(page);
+  await ready(page, 1);
+  await markers(page).click();
+  for (const [link, url] of [[location(page), MAPS_URL], [attribution(page).getByRole("link"), COPYRIGHT]] as const) {
+    await expect(link).toHaveAttribute("target", "_blank");
+    const rel = (await link.getAttribute("rel"))!.split(" ");
+    expect(rel).toEqual(expect.arrayContaining(["noopener", "noreferrer"]));
+    const [opened] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+    await expect(opened).toHaveURL(url);
+    await opened.close();
+    await expect(page).toHaveURL(/\/mapa$/);
+  }
+});
+
+test("17: los nombres con marcado se ven como texto literal", async ({ page }) => {
+  const evil = '<img src=x onerror=alert(1)> <a href="/x">';
+  const municipality = await addMunicipality(owner, `Municipio ${evil}`);
+  await place(`Ficha ${evil}`, A, { municipalityId: municipality });
+  await intercept(page);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await open(page);
+  await ready(page, 1);
+  await expect(markers(page)).toHaveAttribute("alt", `Ficha ${evil}`);
+  await expect(button(map(page), `Ficha ${evil}`)).toHaveCount(1);
+  await markers(page).click();
+  await expect(popup(page).getByText(`Ficha ${evil}`, { exact: true })).toBeVisible();
+  await expect(popup(page).getByText(`Municipio ${evil}`, { exact: true })).toBeVisible();
+  await expect(popup(page).locator("img")).toHaveCount(0);
+  await expect(popup(page).locator("a")).toHaveCount(2); // Cerrar y Ver ubicación
+  await expect(page.locator("img[src='x'], a[href='/x']")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(dialogs).toEqual([]);
+});
+
+// ---- Paso 6: red (criterios 18 y 19) --------------------------------------------------------------------------
+
+test("18: a OpenStreetMap solo se le piden imágenes del mapa, sin datos de Eje Turismo", async ({ page, baseURL }) => {
+  const { listingId } = await place("Ficha De La Red", A);
+  await intercept(page);
+  const calls = requests(page);
+  const initData = signInitData({ userId: PEOPLE.visitor, firstName: "Nombreficticio" });
+  await open(page, PEOPLE.visitor, { initData });
+  await ready(page, 1);
+  for (const name of [T.zoomIn, T.zoomIn, T.zoomOut]) {
+    await button(page, name).click();
+    await page.waitForTimeout(500);
+  }
+  const view = await box(map(page));
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2 + 60);
+  await page.mouse.down();
+  await page.mouse.move(view.x + view.width / 2 - 90, view.y + view.height / 2 - 20, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  await markers(page).click();
+  await expect(popup(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  const osm = calls.all.filter((r) => new URL(r.url()).hostname.endsWith("openstreetmap.org"));
+  expect(osm.length).toBeGreaterThan(5);
+  const origin = new URL(baseURL!).origin;
+  const secrets = [initData, "query_id", "auth_date", String(PEOPLE.visitor), "Nombreficticio", listingId, "Ficha", String(A.latitude), String(A.longitude), "mapa"];
+  for (const request of osm) {
+    expect(request.method()).toBe("GET");
+    expect(request.postData()).toBeNull();
+    expect(request.url()).toMatch(TILE);
+    const headers = await request.allHeaders();
+    expect(headers).not.toHaveProperty("authorization");
+    expect(headers).not.toHaveProperty("cookie");
+    expect(headers.referer).toBe(`${origin}/`);
+    const sent = JSON.stringify({ url: request.url(), headers });
+    for (const secret of secrets) expect(sent, secret).not.toContain(secret);
+  }
+  const hosts = new Set(calls.all.map((r) => new URL(r.url())).filter((u) => u.protocol.startsWith("http")).map((u) => u.host));
+  expect([...hosts].sort()).toEqual([new URL(origin).host, "telegram.org", "tile.openstreetmap.org"].sort());
+  const policies = await page.locator("img.leaflet-tile").evaluateAll((images) => images.map((i) => i.getAttribute("referrerpolicy")));
+  expect(policies.length).toBeGreaterThan(0);
+  expect([...new Set(policies)]).toEqual(["strict-origin"]);
+});
+
+for (const [label, count] of [["sin fichas", 0], ["con una ficha", 1]] as const) {
+  test(`18: al abrir ${label} no hay precarga ni service worker`, async ({ page }) => {
+    if (count) await place("Ficha Sin Precarga", A);
+    await intercept(page);
+    const calls = requests(page);
+    await open(page);
+    await expect(nav(page)).toBeVisible();
+    await ready(page, count);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    const view = await box(map(page));
+    const images = await page.locator("img.leaflet-tile").evaluateAll((elements) =>
+      elements.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { src: (e as HTMLImageElement).src, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      }),
+    );
+    const requested = calls.osm().map((u) => u.href);
+    expect(requested.length).toBeGreaterThan(0);
+    expect(requested.sort()).toEqual(images.map((i) => i.src).sort());
+    expect(new Set(calls.tiles().map((t) => t.z)).size).toBe(1);
+    for (const image of images) {
+      expect(image.right > view.x && image.left < view.x + view.width && image.bottom > view.y && image.top < view.y + view.height, image.src).toBe(true);
+    }
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+  });
+}
+
+test("19: los marcadores se piden sin parámetros y las demás pantallas no contactan a OpenStreetMap", async ({ page }) => {
+  await place("Ficha Del Prestador", A, { kind: "establishment" });
+  await intercept(page);
+  const calls = requests(page);
+  for (const [userId, path] of [
+    [PEOPLE.visitor, "/"], [PEOPLE.provider, "/"], [PEOPLE.admin, "/"], [PEOPLE.visitor, "/cuenta"], [PEOPLE.provider, "/fichas"], [PEOPLE.admin, "/catalogos"],
+  ] as const) {
+    await open(page, userId, { path });
+    await expect(nav(page)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  }
+  expect(calls.osm()).toEqual([]);
+  await open(page);
+  await ready(page, 1);
+  const asked = calls.api(MARKERS);
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.map((u) => u.search)).toEqual(asked.map(() => ""));
+});
+
+// ---- Paso 7: fallos (criterios 20, 21 y 23) --------------------------------------------------------------------
+
+async function stillWorks(page: Page) {
+  await expect(markers(page)).toHaveCount(1);
+  await markers(page).click();
+  await expect(popup(page)).toContainText("Ficha Sin Imágenes");
+  const [opened] = await Promise.all([page.waitForEvent("popup"), location(page).click()]);
+  await expect(opened).toHaveURL(MAPS_URL);
+  await opened.close();
+}
+
+for (const [label, handler] of [["abortadas", tilesAbort], ["con 503", tiles503]] as const) {
+  test(`20: con las imágenes ${label} se avisa y los marcadores siguen funcionando`, async ({ page }) => {
+    await place("Ficha Sin Imágenes", A);
+    await intercept(page, handler);
+    await open(page);
+    await expect(tilesAlert(page)).toHaveText(T.tiles);
+    await stillWorks(page);
+    await expect(tilesAlert(page)).toBeVisible();
+  });
+}
+
+test("20 y 20c: sin respuesta, el aviso aparece a los 10 segundos y no antes", async ({ page }) => {
+  await place("Ficha Sin Imágenes", A);
+  await intercept(page, tilesHang);
+  let start = 0; // momento de la primera imagen pedida
+  page.on("request", (r) => void (TILE.test(r.url()) && (start ||= Date.now())));
+  await open(page);
+  await expect.poll(() => start).toBeGreaterThan(0);
+  await page.waitForTimeout(Math.max(0, 9000 - (Date.now() - start)));
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+  await expect(tilesAlert(page)).toBeVisible({ timeout: 3000 });
+  expect(Date.now() - start).toBeGreaterThanOrEqual(9500);
+  await stillWorks(page);
+});
+
+test("20c: si las imágenes cargan antes de los 10 segundos no hay aviso, tampoco después", async ({ page }) => {
+  await intercept(page, async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await tilesOk(route, 0);
+  });
+  await open(page);
+  await ready(page);
+  await page.waitForTimeout(9000);
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+});
+
+test("20a: si falla una sola imagen, el aviso aparece y sigue en esa vista", async ({ page }) => {
+  await intercept(page, (route, index) => (index === 0 ? tilesAbort : tilesOk)(route, index));
+  await open(page);
+  await expect(tilesAlert(page)).toBeVisible();
+  await ready(page);
+  await page.waitForTimeout(1500);
+  await expect(tilesAlert(page)).toBeVisible();
+});
+
+test("20a: también si la que falla es la imagen de una esquina de la vista", async ({ page }) => {
+  const tiles = await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page);
+  await page.waitForLoadState("networkidle");
+  const seen = calls.tiles();
+  const [xs, ys] = [seen.map((t) => t.x), seen.map((t) => t.y)];
+  for (const x of [Math.min(...xs), Math.max(...xs)]) {
+    for (const y of [Math.min(...ys), Math.max(...ys)]) {
+      tiles.handler = (route, index) => (route.request().url().endsWith(`/12/${x}/${y}.png`) ? tilesAbort : tilesOk)(route, index);
+      await open(page);
+      await expect(tilesAlert(page), `${x}/${y}`).toBeVisible();
+      await ready(page);
+      await page.waitForTimeout(1000);
+      await expect(tilesAlert(page), `${x}/${y}`).toBeVisible();
+    }
+  }
+});
+
+test("20b: el aviso se quita solo cuando una vista posterior carga sin fallos", async ({ page }) => {
+  await place("Ficha Sin Imágenes", A);
+  const tiles = await intercept(page, tilesAbort);
+  const calls = requests(page);
+  await open(page);
+  await expect(tilesAlert(page)).toBeVisible();
+  await settled(page);
+
+  // Vista posterior con algún fallo: la primera imagen que pida falla y las demás cargan.
+  let failed = false;
+  tiles.handler = (route, index) => {
+    if (failed) return tilesOk(route, index);
+    failed = true;
+    return tilesAbort(route, index);
+  };
+  let before = calls.tiles().length;
+  await button(page, T.zoomIn).click();
+  await expect.poll(() => calls.tiles().length).toBeGreaterThan(before);
+  await page.waitForTimeout(1500);
+  await settled(page);
+  await expect(tilesAlert(page)).toBeVisible();
+
+  tiles.handler = tilesOk;
+  before = calls.tiles().length;
+  await button(page, T.zoomIn).click();
+  await expect.poll(() => calls.tiles().length).toBeGreaterThan(before);
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+});
+
+for (const [label, userId, account, tab, expected] of [
+  ["prestador", PEOPLE.provider, `Persona Prueba ${PEOPLE.provider}`, "Fichas", "Ficha Del Prestador"],
+  ["administrador", PEOPLE.admin, "Administrador Ficticio Mapa", "Catálogos", "Categoria Ficticia Mapa"],
+] as const) {
+  test(`21: con OpenStreetMap bloqueado, el ${label} sigue usando las demás pantallas`, async ({ page }) => {
+    await place("Ficha Del Prestador", A, { kind: "establishment" });
+    await intercept(page, tilesAbort);
+    await open(page, userId);
+    await expect(tilesAlert(page)).toBeVisible();
+    await nav(page).getByRole("link", { name: "Inicio", exact: true }).click();
+    await expect(page.getByTestId(userId === PEOPLE.provider ? "role-provider" : "role-admin")).toBeVisible();
+    await expect(page.getByText(T.tiles)).toHaveCount(0);
+    await nav(page).getByRole("link", { name: "Cuenta", exact: true }).click();
+    await expect(page.getByTestId("account-name")).toHaveText(account);
+    await expect(page.getByText(T.tiles)).toHaveCount(0);
+    await nav(page).getByRole("link", { name: tab, exact: true }).click();
+    await expect(page.getByText(expected, { exact: true })).toBeVisible();
+    await expect(page.getByText(T.tiles)).toHaveCount(0);
+  });
+}
+
+const markersRoute = (url: URL) => url.pathname === MARKERS;
+const serverError = (route: Route) =>
+  route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Error", status: 500, code: "internal_error" }) });
+
+for (const [label, fail] of [["responde 500", serverError], ["sufre un corte de red", (route: Route) => route.abort()]] as const) {
+  test(`23: si la consulta de los lugares ${label}, mensaje y "Reintentar" sin mapa`, async ({ page }) => {
+    await place("Ficha Recuperada", A);
+    await intercept(page);
+    const calls = requests(page);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => (release = done));
+    let broken = true;
+    await page.route(markersRoute, async (route) => {
+      await gate;
+      await (broken ? fail(route) : route.continue());
+    });
+    await open(page);
+    await expect(screen(page).getByText(T.loading)).toBeVisible();
+    release();
+    const alert = page.getByRole("alert").filter({ hasText: T.loadError });
+    await expect(alert).toHaveText(T.loadError);
+    await expect(button(page, T.retry)).toBeVisible();
+    await expect(page.locator(".leaflet-container")).toHaveCount(0);
+    const asked = calls.api(MARKERS).length;
+    await button(page, T.retry).click();
+    await expect.poll(() => calls.api(MARKERS).length).toBe(asked + 1);
+    await expect(alert).toHaveText(T.loadError);
+    await expect(button(page, T.retry)).toBeVisible();
+    await expect(page.locator(".leaflet-container")).toHaveCount(0);
+    expect(calls.osm()).toEqual([]);
+    broken = false;
+    await button(page, T.retry).click();
+    await ready(page, 1);
+    await expect(page.getByText(T.loadError)).toHaveCount(0);
+    await expect(button(page, T.retry)).toHaveCount(0);
+  });
+}
+
+for (const [label, fail] of [["responde 500", serverError], ["se corta", (route: Route) => route.abort()]] as const) {
+  test(`23: si solo la consulta de la cuenta ${label}, se ve el mapa sin barra inferior`, async ({ page }) => {
+    await place("Ficha Sin Barra", A);
+    await intercept(page);
+    await page.route((url) => url.pathname === "/api/v1/me", fail);
+    await open(page);
+    await ready(page, 1);
+    await page.waitForLoadState("networkidle");
+    await expect(nav(page)).toHaveCount(0);
+    await expect(page.getByText(T.loadError)).toHaveCount(0);
+  });
+}
+
+// ---- Paso 8 y acceso (criterios 25 y 27) ----------------------------------------------------------------------
+
+test("25: sin filtros, buscador, catálogo ni fotos", async ({ page }) => {
+  const second = await addMunicipality(owner, "Municipio Ficticio Segundo");
+  const names = ["Ficha Con Foto", "Ficha De Otro Municipio"];
+  const { versionId } = await place(names[0], A);
+  await owner.query("insert into app.listing_photos (version_id, blob_pathname, content_type, size_bytes, position) values ($1, 'listings/prueba/mapa.jpg', 'image/jpeg', 125, 1)", [versionId]);
+  await place(names[1], { latitude: 5.1, longitude: -75.6 }, { municipalityId: second, kind: "establishment" });
+  await intercept(page);
+  const calls = requests(page);
+  await open(page);
+  await ready(page, 2);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("input, select, textarea, [role='search'], [role='combobox'], [role='checkbox']")).toHaveCount(0);
+  for (const name of names) await expect(page.getByText(name)).toHaveCount(0);
+  const other = await page.locator("img").evaluateAll((images) =>
+    images
+      .filter((i) => !i.classList.contains("leaflet-tile") && !i.classList.contains("leaflet-marker-icon") && !i.getAttribute("src")?.endsWith("/logo.svg"))
+      .map((i) => i.outerHTML),
+  );
+  expect(other).toEqual([]);
+  const paths = calls.all.map((r) => new URL(r.url()).pathname);
+  expect(paths.filter((p) => /\/api\/v1\/(municipalities|categories)|photos|test-storage|listings/.test(p))).toEqual([]);
+});
+
+async function noMap(page: Page, calls: ReturnType<typeof requests>) {
+  await page.waitForLoadState("networkidle");
+  await expect(markers(page)).toHaveCount(0);
+  await expect(page.locator(".leaflet-container")).toHaveCount(0);
+  expect(calls.osm()).toEqual([]);
+}
+
+const unauthorized = (route: Route) =>
+  route.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Sesión", status: 401, code: "unauthenticated" }) });
+
+for (const [label, initData, mock] of [
+  ["sin initData", () => "", undefined],
+  ["con initData alterado", () => signInitData({ userId: PEOPLE.visitor, tamperUserId: PEOPLE.admin }), undefined],
+  ["con initData vencido", () => signInitData({ userId: PEOPLE.visitor, authDate: Math.floor(Date.now() / 1000) - 3 * 86400 }), undefined],
+  ["si la consulta responde 401", () => signInitData({ userId: PEOPLE.visitor }), unauthorized],
+] as const) {
+  test(`27: ${label} se ve la sesión vencida y ningún mapa`, async ({ page }) => {
+    await place("Ficha Protegida", A);
+    await intercept(page);
+    const calls = requests(page);
+    if (mock) await page.route(markersRoute, mock);
+    await open(page, null, { initData: initData() });
+    await expect(screen(page).getByText(T.sessionExpired, { exact: true })).toBeVisible();
+    await noMap(page, calls);
+    await expect(page).toHaveURL(/\/mapa$/);
+    if (label === "sin initData") expect(calls.api(MARKERS)).toEqual([]);
+  });
+}
+
+for (const [label, userId] of [["sin cuenta", PEOPLE.noAccount], ["con un aviso anterior", PEOPLE.oldNotice]] as const) {
+  test(`27: ${label} termina en el inicio con el aviso`, async ({ page }) => {
+    await place("Ficha Protegida", A);
+    await intercept(page);
+    const calls = requests(page);
+    await open(page, userId);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("notice-body")).toBeVisible();
+    await noMap(page, calls);
+  });
+}
+
+test("27: si la consulta responde 403 consent_required termina en el inicio con el aviso", async ({ page }) => {
+  await place("Ficha Protegida", A);
+  await intercept(page);
+  const calls = requests(page);
+  await page.route(markersRoute, (route) =>
+    route.fulfill({ status: 403, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Aviso", status: 403, code: "consent_required" }) }),
+  );
+  await page.route((url) => url.pathname === "/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    await route.fulfill({ response, json: { ...me, roles: [], consent: { ...me.consent, required: true, acceptedVersion: null } } });
+  });
+  await open(page);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("notice-body")).toBeVisible();
+  await noMap(page, calls);
+});
+
+// ---- Transversales (criterios 28 a 31) ------------------------------------------------------------------------
+
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const e = document.activeElement as HTMLElement | null;
+    return e ? (e.getAttribute("aria-label") ?? e.getAttribute("alt") ?? e.textContent ?? "").trim() : "";
+  });
+async function tabTo(page: Page, name: string, backwards = false) {
+  for (let i = 0; i < 30; i++) {
+    if ((await focused(page)) === name) return;
+    await page.keyboard.press(backwards ? "Shift+Tab" : "Tab");
+  }
+  throw new Error(`No se llegó con el teclado a ${name}`);
+}
+// Nombres accesibles dentro del mapa: los del árbol de accesibilidad y los atributos que los nombran.
+async function mapNames(page: Page) {
+  const tree = await map(page).ariaSnapshot();
+  const quoted = [...tree.matchAll(/(?:region|button|link|img|list|listitem|group|dialog|application) "((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+  const attributes = await map(page).evaluate((root) =>
+    [root, ...root.querySelectorAll("*")].flatMap((e) => ["aria-label", "alt", "title"].flatMap((a) => (e.getAttribute(a) ? [e.getAttribute(a)!] : []))),
+  );
+  return [...new Set([...quoted, ...attributes])].sort();
+}
+
+test("28: el mapa se usa con el teclado y sus nombres están en español", async ({ page }) => {
+  const name = "Ficha Con Teclado";
+  await place(name, A);
+  await intercept(page);
+  await open(page);
+  await ready(page, 1);
+  const base = [T.label, T.zoomIn, T.zoomOut, name, T.attribution];
+  expect(await mapNames(page)).toEqual([...base].sort());
+  await tabTo(page, name);
+  await page.keyboard.press("Enter");
+  await expect(popup(page)).toBeVisible();
+  expect(await mapNames(page)).toEqual([...base, T.close, T.location].sort());
+  for (const english of ["Zoom in", "Zoom out", "Close popup", "Marker"]) {
+    await expect(page.getByRole("button", { name: english, exact: true })).toHaveCount(0);
+  }
+  await tabTo(page, T.location);
+  await expect(location(page)).toBeFocused();
+  await tabTo(page, T.close);
+  await expect(button(popup(page), T.close)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(popup(page)).toHaveCount(0);
+  await expect(button(page, T.zoomIn)).toHaveCount(1);
+  await expect(button(page, T.zoomOut)).toHaveCount(1);
+});
+
+const longName = (i: number) => `${"N".repeat(99)}${i}`;
+
+async function uncovered(page: Page, locator: Locator) {
+  return locator.evaluate((element) => {
+    const r = element.getBoundingClientRect();
+    return [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]].every(([x, y]) => element.contains(document.elementFromPoint(x, y)));
+  });
+}
+
+async function expectLayout(page: Page, tabs: string[]) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(nav(page).getByRole("link")).toHaveText(tabs);
+  for (const link of await nav(page).getByRole("link").all()) await link.click({ trial: true });
+  await page.getByTestId("brand-home").click({ trial: true });
+  for (const name of [T.zoomIn, T.zoomOut]) await button(page, name).click({ trial: true });
+  const [header, bar, credit] = [await box(page.locator("header.brand")), await box(nav(page)), await box(attribution(page))];
+  expect(credit.y).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(credit.y + credit.height).toBeLessThanOrEqual(bar.y + 0.5);
+  expect(credit.x).toBeGreaterThanOrEqual(0);
+  expect(credit.x + credit.width).toBeLessThanOrEqual(320.5);
+  expect(await uncovered(page, attribution(page))).toBe(true);
+  expect(await uncovered(page, page.locator("header.brand"))).toBe(true);
+}
+
+async function popupFits(page: Page) {
+  await expect
+    .poll(async () => {
+      const [window, header, bar] = [await box(popup(page)), await box(page.locator("header.brand")), await box(nav(page))];
+      return window.x >= 0 && window.x + window.width <= 320.5 && window.y >= header.y + header.height - 0.5 && window.y + window.height <= bar.y + 0.5;
+    })
+    .toBe(true);
+}
+
+for (const [label, userId, tabs] of [["visitante", PEOPLE.visitor, NAV.visitor], ["prestador", PEOPLE.provider, NAV.provider], ["administrador", PEOPLE.admin, NAV.admin]] as const) {
+  test.describe(`29: a 320 x 568 como ${label}`, () => {
+    test.use({ viewport: { width: 320, height: 568 } });
+
+    test("con un nombre largo y la ventana abierta", async ({ page }) => {
+      const municipality = await addMunicipality(owner, "M".repeat(100));
+      await place(longName(1), A, { municipalityId: municipality });
+      await intercept(page);
+      await open(page, userId);
+      await ready(page, 1);
+      await expectLayout(page, [...tabs]);
+      await markers(page).click();
+      await popupFits(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await popup(page).locator(".leaflet-popup-content").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+      await location(page).click({ trial: true });
+      await button(popup(page), T.close).click({ trial: true });
+    });
+
+    test("sin lugares y con el aviso de las imágenes", async ({ page }) => {
+      await intercept(page, tilesAbort);
+      await open(page, userId);
+      await expect(page.getByText(T.empty)).toBeVisible();
+      await expect(tilesAlert(page)).toBeVisible();
+      await expectLayout(page, [...tabs]);
+    });
+
+    test("con seis fichas en el mismo punto", async ({ page }) => {
+      for (let i = 1; i <= 6; i++) await place(longName(i), A);
+      await intercept(page, tilesAbort);
+      await open(page, userId);
+      await expect(markers(page)).toHaveCount(6);
+      await expect(tilesAlert(page)).toBeVisible();
+      await expectLayout(page, [...tabs]);
+      await markers(page).last().click();
+      await popupFits(page);
+      const entries = popup(page).getByRole("listitem");
+      await expect(entries).toHaveCount(6);
+      for (let i = 0; i < 6; i++) {
+        await entries.nth(i).getByRole("link", { name: T.location, exact: true }).click({ trial: true });
+        await popupFits(page);
+      }
+      await button(popup(page), T.close).click({ trial: true });
+    });
+  });
+}
+
+const PALETTE = new Set(["101,146,135", "63,107,95", "136,189,164", "177,211,185", "230,242,221", "193,255,114", "31,58,51", "255,255,255"]);
+const ACCENT = "193,255,114";
+const PRIMARY = "101,146,135";
+
+// Colores de texto, fondo, borde, sombra y contorno de foco fuera de la paleta (con alfa 0 o 1). Las imágenes del mapa no cuentan.
+async function offPalette(page: Page): Promise<string[]> {
+  const values = await page.locator("body, body *").evaluateAll((elements) => {
+    const out: { tag: string; prop: string; value: string }[] = [];
+    for (const el of elements) {
+      if (el.matches("img.leaflet-tile, script, next-route-announcer")) continue;
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      if (style.display === "none" || style.visibility === "hidden" || (rect.width === 0 && rect.height === 0)) continue;
+      const tag = `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""}`;
+      const props: string[] = ["color", "background-color", "background-image", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "box-shadow", "text-shadow"];
+      if (style.outlineStyle !== "none") props.push("outline-color");
+      for (const prop of props) out.push({ tag, prop, value: style.getPropertyValue(prop) });
+    }
+    return out;
+  });
+  const bad: string[] = [];
+  for (const { tag, prop, value } of values) {
+    if (value === "none" || value === "") continue;
+    const colors = [...value.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/g)];
+    const unknown = /\b(color|hsl|hwb|lab|lch|oklab|oklch)\(|url\(|gradient/.test(value) || (colors.length === 0 && prop !== "background-image");
+    if (unknown) bad.push(`${tag} ${prop} ${value}`);
+    for (const m of colors) {
+      const rgb = `${m[1]},${m[2]},${m[3]}`;
+      const alpha = m[4] === undefined ? 1 : Number(m[4]);
+      if (alpha === 0) continue;
+      if (alpha !== 1 || !PALETTE.has(rgb)) bad.push(`${tag} ${prop} ${value}`);
+      else if ((prop === "color" && rgb === ACCENT) || (prop === "background-color" && rgb === PRIMARY)) bad.push(`${tag} ${prop} ${value}`);
+    }
+  }
+  return [...new Set(bad)];
+}
+
+// Normal, con foco (teclado) y al pasar el puntero, en cada elemento interactivo de la pantalla.
+async function expectColors(page: Page) {
+  expect(await offPalette(page), "estado normal").toEqual([]);
+  const interactive = page.locator("a:visible, button:visible, [tabindex='0']:visible");
+  const count = await interactive.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    await interactive.nth(i).hover({ force: true });
+    expect(await offPalette(page), `puntero en el elemento ${i}`).toEqual([]);
+  }
+  await page.mouse.move(0, 0);
+  const seen = new Set<string>();
+  for (let i = 0; i < count + 3; i++) {
+    await page.keyboard.press("Tab");
+    const state = await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement;
+      const style = getComputedStyle(e);
+      return { id: e.outerHTML.slice(0, 200), body: e === document.body, visible: e.matches(":focus-visible"), outline: style.outlineStyle };
+    });
+    if (state.body || e2eIgnored(state.id)) continue;
+    seen.add(state.id);
+    // El foco se ve con un contorno propio, no con el predeterminado del navegador.
+    if (state.visible) expect(state.outline, state.id).toBe("solid");
+    expect(await offPalette(page), `foco en ${state.id}`).toEqual([]);
+  }
+  expect(seen.size).toBeGreaterThan(0);
+}
+const e2eIgnored = (html: string) => html.startsWith("<next") || html.startsWith("<nextjs");
+
+test("30: colores con marcadores, ventana cerrada y abierta y Acercar deshabilitado", async ({ page }) => {
+  await place("Ficha De Colores", A);
+  await intercept(page);
+  await open(page, PEOPLE.provider);
+  await ready(page, 1);
+  await expect(nav(page)).toBeVisible();
+  await expectColors(page);
+  await markers(page).click();
+  await expect(popup(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  await expectColors(page);
+  await button(popup(page), T.close).click();
+  await expect(popup(page)).toHaveCount(0);
+  await zoomToLimit(page, T.zoomIn);
+  await button(page, T.zoomIn).hover({ force: true });
+  expect(await offPalette(page), "Acercar deshabilitado").toEqual([]);
+  await button(page, T.zoomIn).focus();
+  expect(await offPalette(page), "Acercar deshabilitado con foco").toEqual([]);
+});
+
+test("30: colores sin lugares y con el aviso de las imágenes", async ({ page }) => {
+  await intercept(page, tilesAbort);
+  await open(page);
+  await expect(page.getByText(T.empty)).toBeVisible();
+  await expect(tilesAlert(page)).toBeVisible();
+  await expect(nav(page)).toBeVisible();
+  await expectColors(page);
+});
+
+test("30: colores con el fallo de los lugares y Reintentar", async ({ page }) => {
+  await intercept(page);
+  await page.route(markersRoute, serverError);
+  await open(page);
+  await expect(button(page, T.retry)).toBeVisible();
+  await expect(nav(page)).toBeVisible();
+  await expectColors(page);
+});
+
+test("30: el ícono del marcador usa solo colores de la paleta", () => {
+  const svg = readFileSync(resolve(process.cwd(), "public/map-marker.svg"), "utf8");
+  const allowed = ["#659287", "#3F6B5F", "#88BDA4", "#B1D3B9", "#E6F2DD", "#C1FF72", "#1F3A33", "#FFFFFF", "#FFF"];
+  const paints = [...svg.matchAll(/(?:fill|stroke|stop-color|color)\s*[=:]\s*"?([^";\s>]+)/g)].map((m) => m[1].toUpperCase());
+  expect(paints.length).toBeGreaterThan(0);
+  for (const paint of paints) expect([...allowed, "NONE"], paint).toContain(paint);
+  expect(svg).not.toMatch(/opacity|rgb|hsl|gradient|<style|<image|href=/i);
+});
+
+test("31: el mapa desactiva el gesto vertical de Telegram y lo restaura al salir", async ({ page }) => {
+  await place("Ficha Del Gesto", A);
+  await intercept(page);
+  await open(page, PEOPLE.visitor, { swipes: true });
+  await ready(page, 1);
+  expect((await swipes(page)).at(-1)).toBe("disable");
+  await nav(page).getByRole("link", { name: "Cuenta", exact: true }).click();
+  await expect(page.getByTestId("account-title")).toBeVisible();
+  await expect.poll(async () => (await swipes(page)).at(-1)).toBe("enable");
+  await nav(page).getByRole("link", { name: "Mapa", exact: true }).click();
+  await ready(page, 1);
+  expect((await swipes(page)).at(-1)).toBe("disable");
+});
+
+test("31: sin esas funciones el mapa funciona sin errores", async ({ page }) => {
+  await place("Ficha Del Gesto", A);
+  await intercept(page);
+  const errors = pageErrors(page);
+  await open(page);
+  await ready(page, 1);
+  await nav(page).getByRole("link", { name: "Cuenta", exact: true }).click();
+  await expect(page.getByTestId("account-title")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("31: salir del mapa en plena animación de acercar no lanza errores", async ({ page }) => {
+  await place("Ficha Del Gesto", A);
+  await intercept(page);
+  const errors = pageErrors(page);
+  await open(page);
+  await ready(page, 1);
+  await expect(nav(page)).toBeVisible();
+  // Los dos clics van seguidos, dentro de los 250 ms que dura la animación.
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>(".leaflet-control-zoom-in")!.click();
+    document.querySelector<HTMLElement>("[data-testid='nav-cuenta']")!.click();
+  });
+  await expect(page.getByTestId("account-title")).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(errors).toEqual([]);
+});

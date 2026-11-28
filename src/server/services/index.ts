@@ -53,8 +53,8 @@ export type { HistoryListItem } from "./listing-history";
 export { approveListingVersion, getReview, listPendingReviews, OwnerRevokedError, rejectListingVersion } from "./listing-review";
 export type { ReviewDecision } from "./listing-review";
 export { createPhotoUpload, PHOTO_ADDED_ACTION, PHOTO_REMOVED_ACTION, registerPhoto, removePhoto } from "./photos";
-export { downloadPublishedPhoto, getPublishedListing } from "./public-listing";
-export type { PublicListingDetail } from "./public-listing";
+export { downloadPublishedPhoto, getPublishedListing, listMapMarkers } from "./public-listing";
+export type { MapMarkerList, PublicListingDetail } from "./public-listing";
 export { createInformationRequest, INFORMATION_REQUEST_ACTION } from "./information-requests";
 export type { InformationRequestReceipt } from "./information-requests";
 export {

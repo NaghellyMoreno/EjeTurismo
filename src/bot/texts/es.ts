@@ -54,6 +54,10 @@ export const es = {
     backToRoute: "Volver a la ruta",
     noStops: "Esta ruta no tiene paradas disponibles.",
   },
+  // F047: botón de B02 y B15 que abre el mapa en la Mini App. Texto aprobado en D-268.
+  map: {
+    button: "Mapa",
+  },
   // B04, B05 y B21 mínimo del registro de prestador. Textos aprobados en D-079; ninguno incluye el número ni lo escrito por la persona.
   provider: {
     askType: "Para registrarte como prestador, elige tu tipo de documento de identidad.",

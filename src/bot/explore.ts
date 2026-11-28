@@ -6,6 +6,7 @@ import { getPublishedListing, listCatalog, listMunicipalities, listPublishedList
 import type { Db } from "@/server/services";
 import { MAX_PAGE, pack, parsePage, parseRecommendationOrigin, parseRouteOrigin, ROUTE_LIST, ROUTE_VIEW, ROUTES_START, unpack } from "./callback-ids";
 import { showListingDetail } from "./listing-detail";
+import { mapAppUrl } from "./map-button";
 import { send } from "./send";
 import { es } from "./texts/es";
 import { showRoute, showRouteList } from "./travel-routes";
@@ -127,6 +128,8 @@ async function showMunicipalities(ctx: Context, deps: ExploreDeps, actor: Actor)
   for (const municipality of municipalities) keyboard.text(municipality.name, `${CATEGORIES}${pack(municipality.id)}`).row();
   keyboard.text(es.explore.gastronomicButton, GASTRO_START).row();
   keyboard.text(es.travelRoutes.button, ROUTES_START);
+  const mapUrl = mapAppUrl(deps.config().appBaseUrl);
+  if (mapUrl) keyboard.row().webApp(es.map.button, mapUrl);
   await send(ctx, es.explore.chooseMunicipality, keyboard);
 }
 

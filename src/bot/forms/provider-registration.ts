@@ -31,6 +31,7 @@ import { isCancelCommand, SessionConflictError } from "../common";
 import { handleInformationRequestUpdate, isInformationRequestCallback } from "../information-request";
 import { handleProviderRequestsUpdate, isProviderRequestsCallback, isRequestsCommand, MY_REQUESTS } from "../provider-requests";
 import { handleHistoryCallback, isHistoryCallback } from "../history";
+import { mapAppUrl } from "../map-button";
 import { handleReviewCallback, handleReviewUpdate, isMyListingsCallback, isReviewCallback, isReviewSession, MY_LISTINGS, showMyListings } from "../review";
 import { addSelfRevokeButton, handleSelfRevokeCallback, isSelfRevokeCallback, withSelfRevoke } from "../self-revoke";
 import { send } from "../send";
@@ -98,28 +99,32 @@ const confirmKeyboard = () => new InlineKeyboard().text(es.provider.confirmButto
 const canRegister = (info: AccountContext) =>
   info.roles.length === 0 && !info.isPrincipalAdmin && (info.registrationStatus === null || info.registrationStatus === "rejected");
 
-// Opciones de visitante de B02: "Explorar" y, justo después, "Rutas viajeras" (F042).
-const exploreRow = (keyboard = new InlineKeyboard()) => keyboard.text(es.menu.exploreButton, EXPLORE_START).row().text(es.travelRoutes.button, ROUTES_START).row();
+// Opciones de visitante de B02: "Explorar", "Rutas viajeras" (F042) y "Mapa", que abre M14 en la Mini App (F047).
+const exploreRow = (mapUrl: string | null, keyboard = new InlineKeyboard()) => {
+  keyboard.text(es.menu.exploreButton, EXPLORE_START).row().text(es.travelRoutes.button, ROUTES_START).row();
+  return mapUrl ? keyboard.webApp(es.map.button, mapUrl).row() : keyboard;
+};
 
 const isAdmin = (info: AccountContext) => info.isPrincipalAdmin || info.roles.includes("admin");
 
-async function showMenu(ctx: Context, info: AccountContext) {
+async function showMenu(ctx: Context, deps: FormDeps, info: AccountContext) {
+  const mapUrl = mapAppUrl(deps.config().appBaseUrl);
   // B06 mínimo (D-091, D-102): el administrador ve "Registros pendientes" y "Autorizar administrador"; el menú completo es de F005 y siguientes.
-  if (isAdmin(info)) return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(adminKeyboard())));
-  // B02 del prestador: Mis fichas, Mis solicitudes, Explorar, Rutas viajeras y revocar; sin el aviso provisional de F003 (D-204).
+  if (isAdmin(info)) return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(mapUrl, adminKeyboard())));
+  // B02 del prestador: Mis fichas, Mis solicitudes, Explorar, Rutas viajeras, Mapa y revocar; sin el aviso provisional de F003 (D-204).
   if (info.roles.includes("provider")) {
-    return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(new InlineKeyboard().text(es.menu.myListings, MY_LISTINGS).row().text(es.providerRequests.menuButton, MY_REQUESTS).row())));
+    return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(mapUrl, new InlineKeyboard().text(es.menu.myListings, MY_LISTINGS).row().text(es.providerRequests.menuButton, MY_REQUESTS).row())));
   }
   // B05: con el registro pendiente, el estado ocupa el lugar del menú. Se ofrece revocar la autorización (F034 y F035).
   if (info.registrationStatus === "pending") return send(ctx, withSelfRevoke(es.provider.pending), addSelfRevokeButton());
-  const keyboard = exploreRow();
+  const keyboard = exploreRow(mapUrl);
   if (canRegister(info)) keyboard.text(es.menu.registerButton, REGISTER).row();
   return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(keyboard));
 }
 
 // B02 (o B05) para una cuenta con el aviso vigente aceptado, según su rol y su registro.
 export async function showAccountMenu(ctx: Context, deps: FormDeps, actor: Actor, accountId: string): Promise<void> {
-  await showMenu(ctx, await getAccountContext(deps.db(), deps.config(), accountId, actor.telegramUserId));
+  await showMenu(ctx, deps, await getAccountContext(deps.db(), deps.config(), accountId, actor.telegramUserId));
 }
 
 // Mensajes de una respuesta en curso (B13). Sin el rol de prestador vigente la sesión se descarta y no se hace nada más.
@@ -162,7 +167,7 @@ export async function handleAccountUpdate(ctx: Context, deps: FormDeps, actor: A
   // vuelven a verificar el rol y que la solicitud sea de un negocio suyo.
   if (isProviderRequestsCallback(callback) || (callback === undefined && isRequestsCommand(ctx))) {
     if (!info.roles.includes("provider")) return void (await send(ctx, es.admin.forbidden));
-    if (await handleProviderRequestsUpdate(ctx, deps, actor, accountId, async () => void (await showMenu(ctx, info)))) return;
+    if (await handleProviderRequestsUpdate(ctx, deps, actor, accountId, async () => void (await showMenu(ctx, deps, info)))) return;
   }
   // B12 (F014): mis fichas, solo para quien tiene el permiso de prestador.
   if (isMyListingsCallback(callback)) {
@@ -172,7 +177,7 @@ export async function handleAccountUpdate(ctx: Context, deps: FormDeps, actor: A
   // B15 (F022): explorar fichas publicadas. Cualquier cuenta con el aviso vigente; los servicios verifican el aviso con el actor.
   if (isExploreCallback(callback)) return handleExploreCallback(ctx, deps, actor, callback);
   // B03: revocar mi autorización. El rol se lee de la base en cada pulsación; el backend aplica la regla por rol (F035).
-  if (isSelfRevokeCallback(callback)) return handleSelfRevokeCallback(ctx, deps, actor, info, callback, () => showMenu(ctx, info));
+  if (isSelfRevokeCallback(callback)) return handleSelfRevokeCallback(ctx, deps, actor, info, callback, () => showMenu(ctx, deps, info));
   // B08: botones y mensajes de la autorización de administradores.
   if (isAuthCallback(callback) && !isAdmin(info)) return void (await send(ctx, es.admin.forbidden));
   if (isAdmin(info) && (await handleAuthorizeUpdate(ctx, deps, actor, accountId))) return;
@@ -181,12 +186,12 @@ export async function handleAccountUpdate(ctx: Context, deps: FormDeps, actor: A
   // B19: el texto, `/cancelar` y los archivos de un formulario de solicitud en curso. Va después de B08 y B10, que solo atienden su propia sesión.
   if (callback === undefined && (await handleInformationRequestUpdate(ctx, deps, actor, accountId))) return;
   // B13: el texto, `/cancelar` y los archivos de una respuesta en curso. Un prestador revocado con una respuesta abierta la pierde.
-  if (callback === undefined && (await handleOpenReplyUpdate(ctx, deps, actor, accountId, info, async () => void (await showMenu(ctx, info))))) return;
+  if (callback === undefined && (await handleOpenReplyUpdate(ctx, deps, actor, accountId, info, async () => void (await showMenu(ctx, deps, info))))) return;
   const cancelling = callback === CANCEL || (callback === undefined && isCancelCommand(ctx));
   if (!canRegister(info)) {
     // Sin formulario posible, cancelar no hace nada y se muestra el menú que le corresponde (D-087).
     if (cancelling) await send(ctx, es.common.nothingToCancel);
-    return void (await showMenu(ctx, info));
+    return void (await showMenu(ctx, deps, info));
   }
 
   const stored = await loadBotSession(db, accountId);
@@ -215,7 +220,7 @@ export async function handleAccountUpdate(ctx: Context, deps: FormDeps, actor: A
     } else {
       await send(ctx, es.common.nothingToCancel);
     }
-    return void (await showMenu(ctx, info));
+    return void (await showMenu(ctx, deps, info));
   }
 
   if (callback === CONFIRM) {
@@ -255,7 +260,7 @@ export async function handleAccountUpdate(ctx: Context, deps: FormDeps, actor: A
     }
   }
 
-  await showMenu(ctx, info);
+  await showMenu(ctx, deps, info);
 }
 
 interface ConfirmArgs {

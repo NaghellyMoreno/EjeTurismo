@@ -9,6 +9,7 @@ import { loadPhotos } from "./photo-views";
 import type { Db } from "./types";
 
 export type PublicListingDetail = components["schemas"]["PublicListingDetail"];
+export type MapMarkerList = components["schemas"]["MapMarkerList"];
 
 const notFound = () => new AppError("not_found", 404, "Ficha no encontrada", undefined, { detail: "No encontramos esa ficha." });
 
@@ -68,6 +69,32 @@ export async function getPublishedListing(db: Db, actor: Actor, listingId: strin
     acceptsRequests: row.provider_active === true,
     publishedAt: (row.decided_at ?? row.created_at).toISOString(),
     recommendations,
+  };
+}
+
+// GET /api/v1/public/map-markers (listMapMarkers, F047): un marcador por ficha cuya versión publicada tiene coordenadas, también
+// las de un prestador revocado (D-029, D-043; invariante 3). Exige el aviso vigente, no escribe y solo devuelve datos públicos
+// (D-219). Sin paginar, en el orden de `listPublishedListings`.
+export async function listMapMarkers(db: Db, actor: Actor): Promise<MapMarkerList> {
+  assertConsented(await getConsentState(db, actor.telegramUserId));
+  const rows = await db
+    .selectFrom("listing_versions as v")
+    .innerJoin("municipalities as m", "m.id", "v.municipality_id")
+    .select(["v.listing_id", "v.name", "v.latitude", "v.longitude", "v.maps_url", "m.id as municipality_id", "m.name as municipality_name"])
+    .where("v.status", "=", "published")
+    .where("v.latitude", "is not", null)
+    .where("v.longitude", "is not", null)
+    .orderBy("v.name_normalized")
+    .orderBy("v.listing_id")
+    .execute();
+  return {
+    items: rows.map((row) => ({
+      listingId: row.listing_id,
+      name: row.name,
+      municipality: { id: row.municipality_id, name: row.municipality_name },
+      coordinates: { latitude: row.latitude!, longitude: row.longitude! },
+      mapsUrl: row.maps_url!,
+    })),
   };
 }
 

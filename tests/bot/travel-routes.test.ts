@@ -120,10 +120,10 @@ describe("criterio 1: botón en B02", () => {
 
   it("cada rol ve Rutas viajeras una sola vez, justo después de Explorar, y el resto conserva su orden", async () => {
     await createAccount(owner, TEST_PRINCIPAL_ADMIN_ID, "Principal Ficticio");
-    const adminButtons = [es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, E, T.button, R];
+    const adminButtons = [es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, E, T.button, es.map.button, R];
     const cases: [number, string[]][] = [
-      [PEOPLE.visitor, [E, T.button, es.menu.registerButton, R]],
-      [PEOPLE.provider, [es.menu.myListings, es.providerRequests.menuButton, E, T.button, R]],
+      [PEOPLE.visitor, [E, T.button, es.map.button, es.menu.registerButton, R]],
+      [PEOPLE.provider, [es.menu.myListings, es.providerRequests.menuButton, E, T.button, es.map.button, R]],
       [PEOPLE.adminA, adminButtons],
       [TEST_PRINCIPAL_ADMIN_ID, adminButtons],
     ];
@@ -149,7 +149,7 @@ describe("criterio 2: botón en B15", () => {
     await say(PEOPLE.visitor, "/start");
     const fromMenu = dataOf(T.button);
     await tap(EXPLORE_START);
-    expect(labels().slice(-2)).toEqual([es.explore.gastronomicButton, T.button]);
+    expect(labels().slice(-3)).toEqual([es.explore.gastronomicButton, T.button, es.map.button]);
     expect(rowsOf().every((row) => row.length === 1)).toBe(true);
     expect(dataOf(T.button)).toBe(fromMenu);
   });

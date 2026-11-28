@@ -16,7 +16,7 @@ import { callbackUpdate } from "../helpers/telegram";
 const afterTasks = vi.hoisted(() => [] as Array<() => unknown>);
 vi.mock("next/server", () => ({ after: (task: () => unknown) => void afterTasks.push(task) }));
 
-type Button = { text: string; callback_data?: string };
+type Button = { text: string; callback_data?: string; web_app?: { url: string } };
 const GASTRO_START = "exp:gm";
 const SABORES_ID = "5a0b0e50-0000-4000-8000-000000000001";
 const IDENTITY = "9000070310";
@@ -106,7 +106,7 @@ describe("criterios 10, 11 y 16: entrada, lista, detalle y volver", () => {
     expect(restaurant.callback_data).toMatch(/^exp:d:/);
     expect(buttons().find((b) => b.callback_data?.startsWith("exp:g:"))).toBeUndefined(); // sin más páginas
     expect(screens[1].find((b) => b.text === "Municipio Ficticio Uno")!.callback_data).toMatch(/^exp:g:/);
-    for (const screen of screens) for (const b of screen) expect(Buffer.byteLength(b.callback_data!), b.callback_data).toBeLessThanOrEqual(64);
+    for (const screen of screens) for (const b of screen.filter((b) => !b.web_app)) expect(Buffer.byteLength(b.callback_data!), b.callback_data).toBeLessThanOrEqual(64);
     for (const message of t.messages()) expect(JSON.stringify(message.payload)).not.toMatch(/telegram|identidad|permiso|rol/i);
   });
 

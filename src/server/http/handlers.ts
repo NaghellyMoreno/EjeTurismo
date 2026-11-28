@@ -35,6 +35,7 @@ import {
   getListingStatusHistory,
   getReview,
   listManagedListings,
+  listMapMarkers,
   listMunicipalities,
   listMyBusinessInformationRequests,
   listPendingReviews,
@@ -368,6 +369,16 @@ export function listPublishedListingsHandler(deps: Deps) {
       const actor = authenticate(request, deps);
       if (actor instanceof Response) return actor;
       return json(await listPublishedListings(deps.db(), actor, new URL(request.url).searchParams));
+    });
+}
+
+// GET /api/v1/public/map-markers (listMapMarkers, F047): cualquier cuenta con el aviso vigente. No lee parámetros (D-268).
+export function listMapMarkersHandler(deps: Deps) {
+  return (request: Request) =>
+    guarded("listing.map_markers_failed", async () => {
+      const actor = authenticate(request, deps);
+      if (actor instanceof Response) return actor;
+      return json(await listMapMarkers(deps.db(), actor));
     });
 }
 

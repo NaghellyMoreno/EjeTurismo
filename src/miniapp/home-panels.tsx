@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, FileText, House, Landmark, LayoutGrid, MapPin, MessageCircle, Plus, Route, Send, Signpost } from "lucide-react";
+import { ChevronRight, FileText, House, Landmark, LayoutGrid, Map as MapIcon, MapPin, MessageCircle, Plus, Route, Send, Signpost } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -182,6 +182,9 @@ function VisitorHome({ me }: { me: Me }) {
         {icon}
         <p data-testid={view}>{homeViewText[view]}</p>
       </div>
+      <Link href="/mapa" className="primary map-link" data-testid="map-link">
+        <MapIcon size={18} aria-hidden="true" /> {visitorHomeTexts.map}
+      </Link>
     </>
   );
 }

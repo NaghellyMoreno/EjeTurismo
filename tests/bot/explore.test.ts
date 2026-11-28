@@ -16,7 +16,7 @@ import { callbackUpdate, textUpdate } from "../helpers/telegram";
 const afterTasks = vi.hoisted(() => [] as Array<() => unknown>);
 vi.mock("next/server", () => ({ after: (task: () => unknown) => void afterTasks.push(task) }));
 
-type Button = { text: string; callback_data?: string };
+type Button = { text: string; callback_data?: string; web_app?: { url: string } };
 let owner: Pool;
 const t = createTestBot();
 const api = makeReviewListingApi(t.db);
@@ -69,9 +69,9 @@ describe("criterio 2: municipios como botones", () => {
     expect(rows.every((row) => row.length === 1)).toBe(true);
     const list = buttons();
     expect(list.length).toBeLessThanOrEqual(100);
-    for (const b of list) expect(bytes(b.callback_data!)).toBeLessThanOrEqual(64);
+    for (const b of list.filter((b) => !b.web_app)) expect(bytes(b.callback_data!)).toBeLessThanOrEqual(64);
     expect(list.map((b) => b.text)).toEqual(expect.arrayContaining(["Municipio Ficticio Uno", "Municipio Ficticio Dos"]));
-    expect(list.map((b) => b.text).filter((text) => text !== es.explore.gastronomicButton && text !== es.travelRoutes.button)).toEqual((await listMunicipalities(t.db, actor)).map((m) => m.name));
+    expect(list.map((b) => b.text).filter((text) => text !== es.explore.gastronomicButton && text !== es.travelRoutes.button && text !== es.map.button)).toEqual((await listMunicipalities(t.db, actor)).map((m) => m.name));
   });
 });
 

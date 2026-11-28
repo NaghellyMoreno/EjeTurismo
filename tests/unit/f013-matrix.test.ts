@@ -6,10 +6,10 @@ import { ADMIN_OPERATION_IDS, ROLE_CASES, ROLE_DENIAL_OPERATIONS, ROUTED_OPERATI
 const F013 = ["listManagedListings", "getManagedListing", "saveListingDraft", "submitListingForReview"];
 
 describe("criterio 31: PROTECTED_OPERATIONS y ROLE_DENIAL_OPERATIONS", () => {
-  it("la matriz de F009 tiene 48 operaciones (las 4 de F013, las 4 de F014, la de F029, las 4 de F020, la de F030, las 4 de F032, las 4 de F040 y la de F046 entran con su rol)", () => {
+  it("la matriz de F009 tiene 49 operaciones (las 4 de F013, las 4 de F014, la de F029, las 4 de F020, la de F030, las 4 de F032, las 4 de F040, la de F046 y la de F047 entran con su rol)", () => {
     const ids = PROTECTED_OPERATIONS.map((o) => o.operationId);
     process.stdout.write(`PROTECTED_OPERATIONS (${ids.length}): ${ids.join(", ")}\n`);
-    expect(PROTECTED_OPERATIONS).toHaveLength(48);
+    expect(PROTECTED_OPERATIONS).toHaveLength(49);
     expect(ids.filter((id) => !EXPECTED_OPERATION_IDS.includes(id)), "sobran").toEqual([]);
     expect(EXPECTED_OPERATION_IDS.filter((id) => !ids.includes(id)), "faltan").toEqual([]);
     for (const id of F013) expect(ids, id).toContain(id);
