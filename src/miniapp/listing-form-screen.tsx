@@ -3,7 +3,9 @@
 import { ArrowLeft, Check, House, Route } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { checkCoordinateInputs } from "@/lib/coordinate-rules";
 import type { components } from "@/shared/api/schema";
+import { CoordinateFields, coordinateInputs, coordinateServerErrors } from "./coordinate-fields";
 import { PhotoPanel } from "./photos-screen";
 import { useBackHandler } from "./shell";
 import { listingTexts as t, miniappTexts, wizardTexts as w } from "./texts";
@@ -13,7 +15,7 @@ type Municipality = components["schemas"]["Municipality"];
 type CatalogItem = components["schemas"]["CatalogItem"];
 type FieldError = components["schemas"]["FieldError"];
 
-const FIELDS = ["name", "municipalityId", "categoryId", "establishmentTypeId", "experienceTypeId", "description", "schedule", "contact", "mapsUrl", "guidesInfo"] as const;
+const FIELDS = ["name", "municipalityId", "categoryId", "establishmentTypeId", "experienceTypeId", "description", "schedule", "contact", "mapsUrl", "latitude", "longitude", "guidesInfo"] as const;
 type Field = (typeof FIELDS)[number];
 type Draft = Record<Field, string>;
 // Los 7 campos que se exigen al enviar a revisión (D-003); el tipo de establecimiento es opcional (D-040).
@@ -23,7 +25,7 @@ type Kind = "establishment" | "route_experience";
 type ErrorKey = Field | "thirdPartyAuthorizationDeclared";
 type Errors = Partial<Record<ErrorKey, string>>;
 
-const EMPTY: Draft = { name: "", municipalityId: "", categoryId: "", establishmentTypeId: "", experienceTypeId: "", description: "", schedule: "", contact: "", mapsUrl: "", guidesInfo: "" };
+const EMPTY: Draft = { name: "", municipalityId: "", categoryId: "", establishmentTypeId: "", experienceTypeId: "", description: "", schedule: "", contact: "", mapsUrl: "", latitude: "", longitude: "", guidesInfo: "" };
 const isErrorKey = (value: string): value is ErrorKey => value === "thirdPartyAuthorizationDeclared" || (FIELDS as readonly string[]).includes(value);
 
 type Lists = { municipalities: Municipality[]; categories: CatalogItem[]; types: CatalogItem[]; experienceTypes: CatalogItem[]; failed: boolean };
@@ -108,6 +110,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
         schedule: content.schedule ?? "",
         contact: content.contact ?? "",
         mapsUrl: content.mapsUrl ?? "",
+        ...coordinateInputs(content.coordinates),
       });
       setStep("ready");
     })().catch(() => {
@@ -124,7 +127,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
   };
 
   const showServerErrors = (items: FieldError[] | undefined) => {
-    const fromServer: Errors = {};
+    const fromServer: Errors = coordinateServerErrors(items ?? []);
     for (const item of items ?? []) if (isErrorKey(item.field) && !fromServer[item.field]) fromServer[item.field] = item.message;
     setErrors(fromServer);
     setSummary(t.invalid);
@@ -133,7 +136,17 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
 
   // Crea la ficha (POST) o reemplaza el borrador (PUT). Muestra el error que corresponda y devuelve si salió bien.
   async function persist(api: Api, genericError: string): Promise<Outcome> {
-    const { establishmentTypeId, experienceTypeId, guidesInfo, ...common } = draft;
+    const { establishmentTypeId, experienceTypeId, guidesInfo, latitude, longitude, ...texts } = draft;
+    // Los campos siguen editables con el diálogo abierto: se vuelve a comprobar lo que se va a enviar.
+    const point = checkCoordinateInputs({ latitude, longitude });
+    if (!point.ok) {
+      setErrors(point.errors);
+      setSummary(t.invalid);
+      setWizard(2);
+      return { ok: false };
+    }
+    // F046: siempre viajan; `null` (dos campos vacíos) las quita (D-237).
+    const common = { ...texts, coordinates: point.coordinates };
     const content = kind === "route_experience" ? { ...common, experienceTypeId, guidesInfo } : { ...common, establishmentTypeId };
     const existing = idRef.current;
     const result = existing
@@ -210,9 +223,15 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
     }, t.submitGenericError);
   };
 
+  // Las coordenadas son opcionales, pero lo escrito debe cumplir las reglas del servidor (F046).
+  const coordinateErrors = (): Errors => {
+    const point = checkCoordinateInputs(draft);
+    return point.ok ? {} : { ...point.errors };
+  };
+
   function onSave(event: FormEvent) {
     event.preventDefault();
-    const missing: Errors = {};
+    const missing = coordinateErrors();
     for (const field of ["name", "municipalityId"] as const) if (draft[field] === "") missing[field] = t.required[field];
     setErrors(missing);
     // Si faltan campos, el aviso junto a los botones muestra que el botón respondió aunque el campo marcado quede arriba.
@@ -223,7 +242,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
   }
 
   function onSubmit() {
-    const missing: Errors = {};
+    const missing = coordinateErrors();
     const required = kind === "route_experience" ? [...REQUIRED, "experienceTypeId" as const] : REQUIRED;
     for (const field of required) if (draft[field] === "") missing[field] = t.required[field];
     setErrors(missing);
@@ -378,6 +397,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
                   {text("schedule", t.form.scheduleLabel, "listing-schedule")}
                   {text("contact", t.form.contactLabel, "listing-contact")}
                   {text("mapsUrl", t.form.mapsUrlLabel, "listing-maps-url")}
+                  <CoordinateFields prefix="listing" values={draft} errors={errors} onChange={change} />
                   {isRoute &&
                     row("guidesInfo", t.form.guidesInfoLabel, (props) => (
                       <>

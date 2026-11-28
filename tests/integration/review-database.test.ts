@@ -134,17 +134,18 @@ describe("criterio 27: migración 20261118120000_f014_review.sql", () => {
     return url.toString();
   };
 
-  it("existe y es posterior a 20261118100000 (F015, F020, F018, F030, F032, F037, F038 y F040 agregan después 20261119100000, 20261119110000, 20261120100000, 20261121100000, 20261121110000, 20261121120000, 20261121130000 y 20261126100000, D-155, D-172, D-189, D-194, D-197 y D-249)", () => {
+  it("existe y es posterior a 20261118100000 (F015, F020, F018, F030, F032, F037, F038, F040 y F046 agregan después 20261119100000, 20261119110000, 20261120100000, 20261121100000, 20261121110000, 20261121120000, 20261121130000, 20261126100000 y 20261127100000, D-155, D-172, D-189, D-194, D-197, D-249 y D-258)", () => {
     expect(files).toContain(NAME);
-    expect(files.indexOf(NAME)).toBe(files.length - 9);
-    expect(files[files.length - 8]).toBe("20261119100000_f015_published_guard.sql");
-    expect(files[files.length - 7]).toBe("20261119110000_f020_photos.sql");
-    expect(files[files.length - 6]).toBe("20261120100000_f018_route_grants.sql");
-    expect(files[files.length - 5]).toBe("20261121100000_f030_information_requests.sql");
-    expect(files[files.length - 4]).toBe("20261121110000_f032_information_request_replies.sql");
-    expect(files[files.length - 3]).toBe("20261121120000_f037_request_delete.sql");
-    expect(files[files.length - 2]).toBe("20261121130000_f038_retention.sql");
-    expect(files[files.length - 1]).toBe("20261126100000_f040_travel_routes.sql");
+    expect(files.indexOf(NAME)).toBe(files.length - 10);
+    expect(files[files.length - 9]).toBe("20261119100000_f015_published_guard.sql");
+    expect(files[files.length - 8]).toBe("20261119110000_f020_photos.sql");
+    expect(files[files.length - 7]).toBe("20261120100000_f018_route_grants.sql");
+    expect(files[files.length - 6]).toBe("20261121100000_f030_information_requests.sql");
+    expect(files[files.length - 5]).toBe("20261121110000_f032_information_request_replies.sql");
+    expect(files[files.length - 4]).toBe("20261121120000_f037_request_delete.sql");
+    expect(files[files.length - 3]).toBe("20261121130000_f038_retention.sql");
+    expect(files[files.length - 2]).toBe("20261126100000_f040_travel_routes.sql");
+    expect(files[files.length - 1]).toBe("20261127100000_f046_coordinates.sql");
     expect(files[files.indexOf(NAME) - 1]).toBe("20261118100000_f013_establishments.sql");
   });
 

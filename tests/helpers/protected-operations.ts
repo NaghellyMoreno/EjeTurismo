@@ -15,6 +15,7 @@ import {
   getTravelRouteHandler,
   listTravelRoutesHandler,
   updateTravelRouteHandler,
+  setAttractionCoordinatesHandler,
   getInformationRequestHandler,
   listMyBusinessInformationRequestsHandler,
   replyToInformationRequestHandler,
@@ -122,6 +123,8 @@ export const PROTECTED_OPERATIONS: ProtectedOperation[] = [
   { operationId: "createTravelRoute", method: "POST", path: "/api/v1/travel-routes", handler: h(createTravelRouteHandler), role: "admin", hasBody: true },
   { operationId: "getTravelRoute", method: "GET", path: `/api/v1/travel-routes/${ID}`, handler: h(getTravelRouteHandler), role: "consented", hasBody: false, opening: 404 },
   { operationId: "updateTravelRoute", method: "PUT", path: `/api/v1/travel-routes/${ID}`, handler: h(updateTravelRouteHandler), role: "admin", hasBody: true },
+  // F046: coordenadas de un atractivo (solo administrador). Con un ID inexistente la apertura normal es 404.
+  { operationId: "setAttractionCoordinates", method: "PUT", path: `/api/v1/managed-listings/${ID}/coordinates`, handler: h(setAttractionCoordinatesHandler), role: "admin", hasBody: true, opening: 404 },
 ];
 
 // Los 38 operationId: los 23 de F009 (criterio 1), `createListing` y `listPublishedListings` de F012 (criterio 17, D-136), las 4 de F013 (criterio 28) las 4 de F014 (criterio 15), la de F029 (criterio 17) y las 4 de F020 (criterio 20).
@@ -138,6 +141,7 @@ export const EXPECTED_OPERATION_IDS = [
 EXPECTED_OPERATION_IDS.push("createInformationRequest"); // F030
 EXPECTED_OPERATION_IDS.push("listMyBusinessInformationRequests", "getInformationRequest", "replyToInformationRequest", "changeInformationRequestStatus"); // F032
 EXPECTED_OPERATION_IDS.push("listTravelRoutes", "createTravelRoute", "getTravelRoute", "updateTravelRoute"); // F040
+EXPECTED_OPERATION_IDS.push("setAttractionCoordinates"); // F046
 
 // Parámetros de ruta de cualquier operación (los manejadores leen solo el suyo).
 export const routeContext = () => ({

@@ -184,9 +184,9 @@ test.describe("23: solo las listas del servidor", () => {
       expect(options[0]).toBe("Elige una opción");
       expect(options.slice(1)).toEqual(await names(path));
     }
-    await expect(page.locator("input[type=text], input:not([type]), textarea")).toHaveCount(5);
+    await expect(page.locator("input[type=text], input:not([type]), textarea")).toHaveCount(7);
     const testIds = await page.locator("input, textarea").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-    expect(testIds.sort()).toEqual(["attraction-contact", "attraction-description", "attraction-maps-url", "attraction-name", "attraction-schedule"]);
+    expect(testIds.sort()).toEqual(["attraction-contact", "attraction-description", "attraction-latitude", "attraction-longitude", "attraction-maps-url", "attraction-name", "attraction-schedule"]);
     await expect(page.getByLabel(/tipo de establecimiento|experiencia/i)).toHaveCount(0);
   });
 });

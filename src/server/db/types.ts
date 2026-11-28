@@ -197,6 +197,8 @@ export interface ListingVersionsTable {
   contact: string | null;
   maps_url: string | null;
   guides_info: string | null;
+  latitude: number | null; // F046: las dos o ninguna
+  longitude: number | null;
   third_party_declared_at: Timestamp | null;
   submitted_at: Timestamp | null;
   submitted_by: string | null;

@@ -76,11 +76,15 @@ export const REQUEST_OPERATION_IDS = ["listMyBusinessInformationRequests", "getI
 // F040: crear y editar rutas viajeras (solo administrador).
 export const TRAVEL_ROUTE_OPERATION_IDS = ["createTravelRoute", "updateTravelRoute"];
 
+// F046: poner, cambiar o quitar las coordenadas de un atractivo (solo administrador).
+export const COORDINATES_OPERATION_ID = "setAttractionCoordinates";
+
 // Operaciones de rol con ruta: las 14 de solo administrador, `createListing` (F012), las 4 de F013, las 4 de F014, la de F029, las 3 de F020 y las 4 de F032 (D-136 y D-137).
 // `ADMIN_OPERATION_IDS` no cambia: F008 y la autorrevocación la usan.
 export const ROUTED_OPERATION_IDS = [
   ...ADMIN_OPERATION_IDS, "createListing", "listManagedListings", "getManagedListing", "saveListingDraft", "submitListingForReview", ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...PHOTO_OPERATION_IDS, ...REQUEST_OPERATION_IDS,
   ...TRAVEL_ROUTE_OPERATION_IDS,
+  COORDINATES_OPERATION_ID,
 ];
 
 // Operaciones de rol sin `route.ts` todavía (criterio 15 de F007; cobertura diferida a las funcionalidades siguientes). Ya no queda ninguna.
@@ -91,6 +95,7 @@ export const ROLE_DENIAL_OPERATIONS: RoleDenialOperation[] = [
   entry("createListing", ["provider", "admin"], true),
   ...["listManagedListings", "getManagedListing", "saveListingDraft", "submitListingForReview", ...REVIEW_OPERATION_IDS, HISTORY_OPERATION_ID, ...PHOTO_OPERATION_IDS, ...REQUEST_OPERATION_IDS].map((id) => entry(id, specRoles(id), true)),
   ...TRAVEL_ROUTE_OPERATION_IDS.map((id) => entry(id, specRoles(id), true)),
+  entry(COORDINATES_OPERATION_ID, specRoles(COORDINATES_OPERATION_ID), true),
   ...UNROUTED_OPERATION_IDS.map((id) => entry(id, specRoles(id), false)),
 ];
 
@@ -128,6 +133,7 @@ export type ResourceKey =
   | "registrationId" | "secondRegistrationId" | "grantId" | "municipalityId" | "categoryId" | "experienceTypeId" | "establishmentTypeId"
   | "draftListingId" | "submitListingId" | "pendingListingId" | "reviewVersionId" | "approveVersionId" | "rejectVersionId"
   | "draftVersionId" | "photoId" | "uploadId" | "requestId"
+  | "attractionId"
   | "travelRouteId";
 
 export interface RoleCase {
@@ -252,6 +258,8 @@ export const ROLE_CASES: RoleCase[] = [
     bodyFor: (fixtures) => ({ name: "Ruta Control Dos", description: "Recorrido ficticio.", stopListingIds: fixtures.routeStopIds, confirmed: true }),
     positive: 200,
   },
+  // F046 (D-136, D-137): poner las coordenadas del atractivo publicado sembrado.
+  { operationId: "setAttractionCoordinates", resource: "attractionId", body: { coordinates: { latitude: 5.0689, longitude: -75.5174 }, confirmed: true }, positive: 200 },
   {
     operationId: "removePhoto",
     resources: ["draftListingId", "draftVersionId", "photoId"],
@@ -352,6 +360,7 @@ export async function seedRoleDenial(owner: Pool): Promise<RoleFixtures> {
       registrationId, secondRegistrationId, grantId, municipalityId, categoryId, experienceTypeId, establishmentTypeId, draftListingId, submitListingId,
       pendingListingId, reviewVersionId, approveVersionId, rejectVersionId, draftVersionId, photoId, uploadId, requestId,
       travelRouteId,
+      attractionId: attraction.listingId,
     },
     routeStopIds,
     a4RegistrationId,

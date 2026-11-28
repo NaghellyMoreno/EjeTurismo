@@ -27,7 +27,7 @@ export async function getPublishedListing(db: Db, actor: Actor, listingId: strin
     .leftJoin("businesses as b", "b.id", "l.business_id")
     .leftJoin("accounts as pa", "pa.id", "b.provider_account_id")
     .select((eb) => [
-      "v.id", "l.kind", "v.name", "v.description", "v.schedule", "v.contact", "v.maps_url", "v.guides_info", "v.decided_at", "v.created_at",
+      "v.id", "l.kind", "v.name", "v.description", "v.schedule", "v.contact", "v.maps_url", "v.guides_info", "v.latitude", "v.longitude", "v.decided_at", "v.created_at",
       "m.id as municipality_id", "m.name as municipality_name", "c.id as category_id", "c.name as category_name",
       "t.id as type_id", "t.name as type_name", "x.id as experience_id", "x.name as experience_name",
       // F030: solo las fichas de un prestador con rol activo reciben solicitudes (D-005, D-029, D-043).
@@ -61,6 +61,7 @@ export async function getPublishedListing(db: Db, actor: Actor, listingId: strin
     schedule: row.schedule!,
     contact: row.contact!,
     mapsUrl: row.maps_url!,
+    coordinates: row.latitude !== null && row.longitude !== null ? { latitude: row.latitude, longitude: row.longitude } : null,
     photos,
     acceptsRequests: row.provider_active === true,
     publishedAt: (row.decided_at ?? row.created_at).toISOString(),

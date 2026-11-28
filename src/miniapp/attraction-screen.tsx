@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { checkCoordinateInputs, type CoordinateAxis } from "@/lib/coordinate-rules";
 import { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { CoordinateFields, coordinateInputs, type CoordinateErrors, coordinateServerErrors } from "./coordinate-fields";
+import { PublishedAttractions } from "./published-attractions";
 import { attractionTexts as t, miniappTexts } from "./texts";
 import { photoTexts } from "@/lib/photo-texts";
 
@@ -15,7 +18,7 @@ type FieldError = components["schemas"]["FieldError"];
 const FIELDS = ["name", "municipalityId", "categoryId", "description", "schedule", "contact", "mapsUrl"] as const;
 type Field = (typeof FIELDS)[number];
 type Draft = Record<Field, string>;
-type Errors = Partial<Record<Field, string>>;
+type Errors = Partial<Record<Field, string>> & CoordinateErrors;
 
 const EMPTY: Draft = { name: "", municipalityId: "", categoryId: "", description: "", schedule: "", contact: "", mapsUrl: "" };
 const isField = (value: string): value is Field => (FIELDS as readonly string[]).includes(value);
@@ -24,7 +27,7 @@ type Screen =
   | { kind: "loading" }
   | { kind: "session-error" }
   | { kind: "forbidden" }
-  | { kind: "ready"; municipalities: Municipality[]; categories: CatalogItem[]; loadFailed: boolean };
+  | { kind: "ready"; client: ReturnType<typeof createApiClient>; municipalities: Municipality[]; categories: CatalogItem[]; loadFailed: boolean };
 
 interface TelegramWebApp {
   initData?: string;
@@ -36,6 +39,9 @@ interface TelegramWebApp {
 export function AttractionScreen() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [point, setPoint] = useState(coordinateInputs());
+  // F046: cuenta los registros para volver a pedir la lista de atractivos publicados.
+  const [registered, setRegistered] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
   const [summary, setSummary] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
@@ -69,6 +75,7 @@ export function AttractionScreen() {
       if (municipalities.response.status === 403 || categories.response.status === 403) return setScreen({ kind: "forbidden" });
       setScreen({
         kind: "ready",
+        client,
         municipalities: municipalities.data ?? [],
         categories: categories.data ?? [],
         loadFailed: !municipalities.data || !categories.data,
@@ -85,11 +92,18 @@ export function AttractionScreen() {
     setDraft((current) => ({ ...current, [field]: value }));
     setCreated(false);
   };
+  const changePoint = (axis: CoordinateAxis, value: string) => {
+    setPoint((current) => ({ ...current, [axis]: value }));
+    setCreated(false);
+  };
+  const sessionExpired = useCallback(() => setScreen({ kind: "session-error" }), []);
 
-  // Solo comprueba que el campo no esté vacío; los espacios, los límites y el enlace los decide el servidor.
+  // Solo comprueba que el campo no esté vacío; los espacios, los límites y el enlace los decide el servidor. Las
+  // coordenadas son opcionales y lo escrito se comprueba con las reglas compartidas (F046).
   function submit(event: FormEvent) {
     event.preventDefault();
-    const missing: Errors = {};
+    const checked = checkCoordinateInputs(point);
+    const missing: Errors = checked.ok ? {} : { ...checked.errors };
     for (const field of FIELDS) if (draft[field] === "") missing[field] = t.required[field];
     setErrors(missing);
     setSummary(null);
@@ -100,15 +114,23 @@ export function AttractionScreen() {
   async function confirm() {
     const client = clientRef.current;
     if (!client || busyRef.current) return;
+    // Los campos siguen editables con el diálogo abierto: se vuelve a comprobar lo que se va a enviar.
+    const checked = checkCoordinateInputs(point);
+    if (!checked.ok) {
+      setErrors(checked.errors);
+      return setConfirming(false);
+    }
     busyRef.current = true;
     setBusy(true);
     try {
-      const { data, response, error } = await client.POST("/api/v1/managed-listings", { body: { kind: "attraction", content: draft, confirmed: true } });
+      const { data, response, error } = await client.POST("/api/v1/managed-listings", { body: { kind: "attraction", content: { ...draft, coordinates: checked.coordinates }, confirmed: true } });
       if (response.status === 401) return setScreen({ kind: "session-error" });
       if (response.status === 403) return setScreen({ kind: "forbidden" });
       setConfirming(false);
       if (response.status === 201) {
         setDraft(EMPTY);
+        setPoint(coordinateInputs());
+        setRegistered((current) => current + 1);
         setErrors({});
         setSummary(null);
         setCreatedId(data?.id ?? null);
@@ -116,8 +138,9 @@ export function AttractionScreen() {
       }
       if (response.status === 409) return setErrors({ name: t.duplicate });
       if (response.status === 422) {
-        const fromServer: Errors = {};
-        for (const item of (error?.errors ?? []) as FieldError[]) if (isField(item.field) && !fromServer[item.field]) fromServer[item.field] = item.message;
+        const items = (error?.errors ?? []) as FieldError[];
+        const fromServer: Errors = coordinateServerErrors(items);
+        for (const item of items) if (isField(item.field) && !fromServer[item.field]) fromServer[item.field] = item.message;
         setErrors(fromServer);
         return setSummary(t.invalid);
       }
@@ -183,6 +206,7 @@ export function AttractionScreen() {
               {text("schedule", t.scheduleLabel, "attraction-schedule")}
               {text("contact", t.contactLabel, "attraction-contact")}
               {text("mapsUrl", t.mapsUrlLabel, "attraction-maps-url")}
+              <CoordinateFields prefix="attraction" values={point} errors={errors} onChange={changePoint} />
               {summary && <p data-testid="attraction-error" role="alert">{summary}</p>}
               {!confirming && (
                 <button type="submit" className="primary" data-testid="attraction-save">{t.save}</button>
@@ -199,6 +223,7 @@ export function AttractionScreen() {
             )}
           </section>
         )}
+        {screen.kind === "ready" && <PublishedAttractions client={screen.client} reload={registered} onSessionExpired={sessionExpired} />}
       </div>
     </main>
   );

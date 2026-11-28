@@ -203,7 +203,7 @@ test.describe("35 y 36: crear el borrador y cancelar", () => {
       expect(options.slice(1)).toEqual(await names(path));
     }
     const testIds = await page.locator("input, textarea").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-    expect(testIds.sort()).toEqual(["listing-contact", "listing-description", "listing-maps-url", "listing-name", "listing-schedule"]);
+    expect(testIds.sort()).toEqual(["listing-contact", "listing-description", "listing-latitude", "listing-longitude", "listing-maps-url", "listing-name", "listing-schedule"]);
   });
 
   test("36: Cancelar vuelve a M04 sin peticiones de escritura; lo mismo al cerrar el diálogo", async ({ page }) => {
