@@ -693,7 +693,7 @@
       "Con una versión pendiente que cambia las recomendaciones, verificar que el visitante sigue viendo las de la versión publicada",
       "Abrir una ficha publicada sin recomendaciones y verificar que no aparece la sección de recomendaciones (Inferido)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F045",
