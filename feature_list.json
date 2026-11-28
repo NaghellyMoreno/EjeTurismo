@@ -641,7 +641,7 @@
       "Con la identidad de un administrador, enviar directamente al backend una ruta con nombre de 101 caracteres, otra con descripción de 1501, otra con 1 parada y otra con 11, y verificar que todas se rechazan (D-222)",
       "Verificar que ninguna de las peticiones rechazadas creó ni cambió rutas"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F042",
