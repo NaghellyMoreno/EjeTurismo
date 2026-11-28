@@ -50,6 +50,7 @@ import {
   revokeMyAuthorization,
   revokeRole,
   saveListingDraft,
+  setAttractionCoordinates,
   submitListingForReview,
   updateMunicipality,
   renameCatalogItem,
@@ -414,6 +415,19 @@ export function submitListingForReviewHandler(deps: Deps) {
       const { listingId } = await context.params;
       const body: unknown = await request.json().catch(() => undefined);
       return json(await submitListingForReview(deps.db(), deps.config(), actor, listingId, body, deps.now()));
+    });
+}
+
+// PUT .../coordinates (setAttractionCoordinates, F046): solo administrador y solo atractivos. Orden: 401, 403
+// `consent_required`, 403 `forbidden`, 404, 403 `forbidden` (no es atractivo) y 422; lo aplica el servicio.
+export function setAttractionCoordinatesHandler(deps: Deps) {
+  return (request: Request, context: ListingRoute) =>
+    guarded("listing.set_coordinates_failed", async () => {
+      const actor = authenticate(request, deps);
+      if (actor instanceof Response) return actor;
+      const { listingId } = await context.params;
+      const body: unknown = await request.json().catch(() => undefined);
+      return json(await setAttractionCoordinates(deps.db(), deps.config(), actor, listingId, body, deps.now()));
     });
 }
 

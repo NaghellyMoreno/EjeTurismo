@@ -5,6 +5,7 @@ import { assertConsented } from "@/server/auth/consent-guard";
 import type { Config } from "@/server/config";
 import {
   missingToSubmit,
+  parseCoordinatesUpdate,
   parseDraftSave,
   parseProviderCreate,
   parseManagedListQuery,
@@ -19,12 +20,14 @@ import { getConsentState } from "./consent";
 import { createAttractionListing, LISTING_CREATED_ACTION, validationFailed, type ManagedListing } from "./listings";
 import { loadPhotos } from "./photo-views";
 import { getActiveRoles } from "./provider-registration";
+import { assertAdmin } from "./provider-review";
 import type { Db } from "./types";
 
 type ManagedListingSummaryPage = components["schemas"]["ManagedListingSummaryPage"];
 type ListingVersionView = components["schemas"]["ListingVersion"];
 
 export const LISTING_SUBMITTED_ACTION = "listing.submitted";
+export const LISTING_COORDINATES_ACTION = "listing.coordinates_updated";
 const PENDING_DETAIL = "La ficha está pendiente de revisión y no se puede editar.";
 
 export const forbidden = (detail = "Sin permiso para esta ficha") => new AppError("forbidden", 403, detail);
@@ -70,7 +73,7 @@ export async function loadManagedListing(db: Db, listingId: string, now: Date = 
     .leftJoin("experience_types as x", "x.id", "v.experience_type_id")
     .leftJoin("accounts as d", "d.id", "v.decided_by")
     .select([
-      "v.id", "v.version_number", "v.status", "v.name", "v.description", "v.schedule", "v.contact", "v.maps_url", "v.guides_info",
+      "v.id", "v.version_number", "v.status", "v.name", "v.description", "v.schedule", "v.contact", "v.maps_url", "v.guides_info", "v.latitude", "v.longitude",
       "v.third_party_declared_at", "v.submitted_at", "v.decided_at", "v.decided_by", "v.rejection_reason", "v.created_at", "v.updated_at",
       "m.id as municipality_id", "m.name as municipality_name", "c.id as category_id", "c.name as category_name",
       "t.id as type_id", "t.name as type_name", "x.id as experience_id", "x.name as experience_name", "d.telegram_display_name as decider_name",
@@ -97,6 +100,8 @@ export async function loadManagedListing(db: Db, listingId: string, now: Date = 
       schedule: row.schedule,
       contact: row.contact,
       mapsUrl: row.maps_url,
+      // F046: la clave se omite cuando la versión no tiene coordenadas.
+      ...(row.latitude !== null && row.longitude !== null ? { coordinates: { latitude: row.latitude, longitude: row.longitude } } : {}),
     },
     photos: photosByVersion.get(row.id)?.photos ?? [],
     photosTotalBytes: photosByVersion.get(row.id)?.totalBytes ?? 0,
@@ -166,6 +171,8 @@ const contentColumns = (content: DraftContent) => ({
   schedule: content.schedule,
   contact: content.contact,
   maps_url: content.mapsUrl,
+  // F046: sin la clave no se tocan las columnas (el borrador abierto conserva las suyas).
+  ...(content.coordinates === undefined ? {} : { latitude: content.coordinates?.latitude ?? null, longitude: content.coordinates?.longitude ?? null }),
 });
 
 // ---- createListing ---------------------------------------------------------------------------------------------
@@ -248,7 +255,7 @@ export async function saveListingDraft(db: Db, config: Config, actor: Actor, lis
       // versión abierta la rechaza y se responde 409 (más abajo).
       const versions = await trx
         .selectFrom("listing_versions")
-        .select(["id", "status", "version_number"])
+        .select(["id", "status", "version_number", "latitude", "longitude"])
         .where("listing_id", "=", listingId)
         .where("status", "in", ["draft", "pending", "published", "rejected"])
         .orderBy("version_number", "desc")
@@ -265,7 +272,8 @@ export async function saveListingDraft(db: Db, config: Config, actor: Actor, lis
       if (reopen) {
         const created = await trx
           .insertInto("listing_versions")
-          .values({ listing_id: listingId, version_number: reopen.version_number + 1, status: "draft", ...contentColumns(parsed.content), created_at: now, updated_at: now })
+          // F046: la versión nueva copia las coordenadas de la versión de partida si el cuerpo no las trae.
+          .values({ listing_id: listingId, version_number: reopen.version_number + 1, status: "draft", latitude: reopen.latitude, longitude: reopen.longitude, ...contentColumns(parsed.content), created_at: now, updated_at: now })
           .returning("id")
           .executeTakeFirstOrThrow();
         // F020 (ADR 0009): el borrador nace con las fotos de la versión de partida, apuntando a los mismos archivos y en el mismo orden.
@@ -328,6 +336,48 @@ export async function submitListingForReview(db: Db, config: Config, actor: Acto
         entity_type: "listing",
         entity_id: listingId,
         details: JSON.stringify({ kind, versionId: version.id }),
+      })
+      .execute();
+    return await reload(trx, listingId);
+  });
+}
+
+// ---- Coordenadas de un atractivo (F046) ----------------------------------------------------------------------------
+
+// PUT .../coordinates: pone, cambia o quita (`null`) las coordenadas de la versión publicada de un atractivo, que se publican
+// sin validación (D-005, D-227; ADR 0018). Solo administrador; las fichas de prestador responden 403 (pasan por revisión).
+// Orden: 401 (ruta), 403 `consent_required`, 403 `forbidden`, 404, 403 `forbidden` (no es atractivo) y 422. Cada guardado,
+// aunque repita los valores, deja traza; con guardados simultáneos queda entero el último (P4).
+export async function setAttractionCoordinates(db: Db, config: Config, actor: Actor, listingId: string, rawBody: unknown, now: Date = new Date()): Promise<ManagedListing> {
+  const admin = await assertAdmin(db, config, actor);
+  const notFound = () => new AppError("not_found", 404, "Ficha no encontrada", undefined, { detail: "No encontramos esa ficha." });
+  if (!uuidPattern.test(listingId)) throw notFound();
+  const listing = await db.selectFrom("listings").select("kind").where("id", "=", listingId).executeTakeFirst();
+  if (!listing) throw notFound();
+  if (listing.kind !== "attraction") throw forbidden("Solo los atractivos cambian sus coordenadas sin revisión");
+  const parsed = parseCoordinatesUpdate(rawBody);
+  if (!parsed.ok) throw validationFailed(parsed.errors);
+  const { coordinates } = parsed;
+
+  return db.transaction().execute(async (trx) => {
+    const version = await trx
+      .updateTable("listing_versions")
+      .set({ latitude: coordinates?.latitude ?? null, longitude: coordinates?.longitude ?? null, updated_at: now })
+      .where("listing_id", "=", listingId)
+      .where("status", "=", "published")
+      .returning("id")
+      .executeTakeFirst();
+    if (!version) throw notFound();
+    await trx
+      .insertInto("audit_events")
+      .values({
+        occurred_at: now,
+        actor_account_id: admin.id,
+        actor_role: "admin",
+        action: LISTING_COORDINATES_ACTION,
+        entity_type: "listing",
+        entity_id: listingId,
+        details: JSON.stringify({ kind: "attraction", versionId: version.id }),
       })
       .execute();
     return await reload(trx, listingId);

@@ -1,4 +1,5 @@
 import { type Context, InlineKeyboard } from "grammy";
+import { formatCoordinates } from "@/lib/coordinate-rules";
 import type { Actor } from "@/server/auth/actor";
 import type { Config } from "@/server/config";
 import { normalizeReason } from "@/server/domain/review";
@@ -151,6 +152,9 @@ async function showDetail(ctx: Context, deps: ReviewDeps, actor: Actor, id: stri
     `${es.review.fields.contact}: ${content.contact ?? ""}`,
     `${es.review.fields.mapsUrl}: ${content.mapsUrl ?? ""}`,
   ];
+  // F046 (P3): solo los valores propuestos; «Sin coordenadas» si quita las publicadas y sin línea si ninguna versión las tiene.
+  const coordinates = content.coordinates ? formatCoordinates(content.coordinates) : review.published?.content.coordinates ? es.review.noCoordinates : null;
+  if (coordinates) lines.push(`${es.review.fields.coordinates}: ${coordinates}`);
   if (!review.published) lines.push(es.review.firstReview);
   if (review.changedFields.length > 0) lines.push(es.review.changed(review.changedFields.map((field) => es.review.fields[field]).join(", ")));
   const keyboard = new InlineKeyboard().text(es.review.approve, `${APPROVE}${id}`).text(es.review.reject, `${REJECT}${id}`);

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatCoordinates } from "@/lib/coordinate-rules";
 import type { components } from "@/shared/api/schema";
-import { listingEditTexts as edit, listingReviewTexts as review, listingTexts as t, miniappTexts } from "./texts";
+import { coordinateTexts, listingEditTexts as edit, listingReviewTexts as review, listingTexts as t, miniappTexts } from "./texts";
 import { photoTexts } from "@/lib/photo-texts";
 import { useProviderSession } from "./use-provider-session";
 
@@ -51,6 +52,7 @@ export function ListingDetailScreen({ id }: { id: string }) {
     [`${prefix}-schedule`, t.form.scheduleLabel, version.content.schedule],
     [`${prefix}-contact`, t.form.contactLabel, version.content.contact],
     [`${prefix}-maps-url`, t.form.mapsUrlLabel, version.content.mapsUrl],
+    [`${prefix}-coordinates`, coordinateTexts.detailLabel, version.content.coordinates ? formatCoordinates(version.content.coordinates) : coordinateTexts.none],
     ...(version.content.guidesInfo !== undefined ? ([[`${prefix}-guides-info`, t.form.guidesInfoLabel, version.content.guidesInfo]] as [string, string, string | null | undefined][]) : []),
   ];
   const blocks = [

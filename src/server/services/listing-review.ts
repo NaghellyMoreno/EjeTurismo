@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import { z } from "zod";
+import { formatCoordinates } from "@/lib/coordinate-rules";
 import type { components } from "@/shared/api/schema";
 import type { Actor } from "@/server/auth/actor";
 import type { Config } from "@/server/config";
@@ -88,6 +89,8 @@ const CONTENT_FIELDS: [ChangedField, (v: ListingVersionView) => string | null][]
   ["schedule", (v) => v.content.schedule ?? null],
   ["contact", (v) => v.content.contact ?? null],
   ["mapsUrl", (v) => v.content.mapsUrl ?? null],
+  // F046: cambian si difiere la latitud o la longitud.
+  ["coordinates", (v) => (v.content.coordinates ? formatCoordinates(v.content.coordinates) : null)],
   ["guidesInfo", (v) => v.content.guidesInfo ?? null],
 ];
 

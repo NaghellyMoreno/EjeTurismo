@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COORDINATE_AXES, COORDINATE_ERRORS, isCoordinateInRange, type Coordinates } from "@/lib/coordinate-rules";
 import type { FieldError } from "@/server/errors";
 import { isGoogleMapsUrl } from "./maps-url";
 
@@ -64,7 +65,46 @@ const fieldError = (field: string, code: string, kind: ListingKindValue = "attra
 const isUuid = (value: unknown): value is string => z.uuid().safeParse(value).success;
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
+// `content.coordinates` o el cuerpo de `setAttractionCoordinates`: `null` o un objeto con las dos (las dos o ninguna). Reúne
+// todos los errores en `errors`; los campos no llevan el prefijo `content.`.
+function parseCoordinates(raw: unknown, errors: FieldError[]): Coordinates | null | undefined {
+  if (raw === null) return null;
+  if (!isRecord(raw)) {
+    errors.push({ field: "coordinates", code: "invalid", message: COORDINATE_ERRORS.invalid });
+    return undefined;
+  }
+  const before = errors.length;
+  for (const key of Object.keys(raw)) {
+    if (!(COORDINATE_AXES as readonly string[]).includes(key)) errors.push(fieldError(`coordinates.${key}`, "unknown_field"));
+  }
+  const value: Coordinates = { latitude: 0, longitude: 0 };
+  for (const axis of COORDINATE_AXES) {
+    const number = raw[axis];
+    const field = `coordinates.${axis}`;
+    if (number === undefined || number === null) errors.push({ field, code: "required", message: COORDINATE_ERRORS[axis].required });
+    else if (typeof number !== "number") errors.push({ field, code: "invalid", message: COORDINATE_ERRORS[axis].range });
+    else if (!isCoordinateInRange(axis, number)) errors.push({ field, code: "out_of_range", message: COORDINATE_ERRORS[axis].range });
+    else value[axis] = number;
+  }
+  return errors.length === before ? value : undefined;
+}
+
+export type ParsedCoordinatesUpdate = { ok: true; coordinates: Coordinates | null } | { ok: false; errors: FieldError[] };
+
+// `setAttractionCoordinates` (F046): `coordinates` (objeto o `null` para quitarlas) y `confirmed: true`.
+export function parseCoordinatesUpdate(raw: unknown): ParsedCoordinatesUpdate {
+  if (!isRecord(raw)) return { ok: false, errors: [fieldError("body", "invalid_json")] };
+  const errors: FieldError[] = [];
+  for (const key of Object.keys(raw)) if (key !== "coordinates" && key !== "confirmed") errors.push(fieldError(key, "unknown_field"));
+  let coordinates: Coordinates | null | undefined;
+  if (raw.coordinates === undefined) errors.push({ field: "coordinates", code: "required", message: COORDINATE_ERRORS.required });
+  else coordinates = parseCoordinates(raw.coordinates, errors);
+  if (raw.confirmed !== true) errors.push(fieldError("confirmed", "confirmation_required"));
+  return errors.length > 0 || coordinates === undefined ? { ok: false, errors } : { ok: true, coordinates };
+}
+
 export interface AttractionContent {
+  coordinates?: Coordinates | null;
   name: string;
   municipalityId: string;
   categoryId: string;
@@ -81,7 +121,7 @@ export type ParsedCreate =
 
 const ROOT_KEYS = ["kind", "content", "confirmed"];
 const TEXT_FIELDS = ["name", "description", "schedule", "contact", "mapsUrl"] as const;
-const CONTENT_KEYS = [...TEXT_FIELDS, "municipalityId", "categoryId"];
+const CONTENT_KEYS = [...TEXT_FIELDS, "municipalityId", "categoryId", "coordinates"];
 const NOT_ALLOWED_FOR_ATTRACTION = ["establishmentTypeId", "experienceTypeId", "guidesInfo"];
 
 // Valida el cuerpo de `createListing`. Solo el camino `attraction` del administrador (F012): otro `kind` válido devuelve
@@ -122,6 +162,7 @@ export function parseAttractionCreate(raw: unknown): ParsedCreate {
       else if (!isUuid(value)) errors.push(fieldError(field, "invalid"));
       else values[field] = value;
     }
+    if (content.coordinates !== undefined) values.coordinates = parseCoordinates(content.coordinates, errors);
   }
 
   if (raw.confirmed !== true) errors.push(fieldError("confirmed", "confirmation_required"));
@@ -184,6 +225,8 @@ export const GUIDES_INFO_MAX = 4096;
 export type ProviderKind = "establishment" | "route_experience";
 
 export interface DraftContent {
+  // F046 (D-237): sin la clave, el borrador conserva sus coordenadas; `null` las quita.
+  coordinates?: Coordinates | null;
   name: string;
   municipalityId: string;
   categoryId: string | null;
@@ -197,7 +240,7 @@ export interface DraftContent {
 }
 
 const OPTIONAL_TEXT_FIELDS = ["description", "schedule", "contact", "mapsUrl"] as const;
-const BASE_KEYS = ["name", "municipalityId", "categoryId", ...OPTIONAL_TEXT_FIELDS];
+const BASE_KEYS = ["name", "municipalityId", "categoryId", ...OPTIONAL_TEXT_FIELDS, "coordinates"];
 const KEYS_BY_KIND: Record<ProviderKind, string[]> = {
   establishment: [...BASE_KEYS, "establishmentTypeId"],
   route_experience: [...BASE_KEYS, "experienceTypeId", "guidesInfo"],
@@ -265,6 +308,7 @@ function parseDraftContent(content: unknown, errors: FieldError[], kind: Provide
     else if ([...guides.trim()].length > GUIDES_INFO_MAX) errors.push(est("guidesInfo", "too_long"));
     else value.guidesInfo = guides.trim() === "" ? null : guides.trim();
   }
+  if (content.coordinates !== undefined) value.coordinates = parseCoordinates(content.coordinates, errors);
   return errors.length === before ? value : undefined;
 }
 

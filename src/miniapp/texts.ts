@@ -96,6 +96,34 @@ export const attractionTexts = {
   },
 } as const;
 
+// F046: textos nuevos de las coordenadas en M05, M08, M09 y la pantalla de un atractivo (D-257, P6). Los mensajes de error
+// de los campos viven en `@/lib/coordinate-rules`, compartidos con el servidor.
+export const coordinateTexts = {
+  labels: { latitude: "Latitud (opcional)", longitude: "Longitud (opcional)" },
+  hint: "En grados decimales, por ejemplo 5.0689 y -75.5174. Llena las dos o deja ambas vacías.",
+  detailLabel: "Coordenadas",
+  none: "Sin coordenadas",
+  list: {
+    title: "Atractivos publicados",
+    empty: "Todavía no hay atractivos publicados.",
+    link: "Coordenadas",
+    linkLabel: (name: string) => `Coordenadas de ${name}`,
+    loadError: "No pudimos cargar los atractivos. Inténtalo de nuevo.",
+  },
+  screen: {
+    title: "Coordenadas del atractivo",
+    back: "Volver a atractivos",
+    confirmSave: (name: string) => `Vas a guardar las coordenadas de «${name}». Los visitantes las verán de inmediato, sin revisión. ¿Confirmas?`,
+    confirmRemove: (name: string) => `Vas a quitar las coordenadas de «${name}». El cambio se aplica de inmediato, sin revisión. ¿Confirmas?`,
+    saved: "Coordenadas guardadas.",
+    removed: "Coordenadas quitadas.",
+    forbidden: "No tienes permiso para cambiar coordenadas.",
+    loadError: "No pudimos cargar el atractivo. Inténtalo de nuevo.",
+    gone: "El atractivo ya no existe.",
+    saveError: "No pudimos guardar las coordenadas. Inténtalo de nuevo.",
+  },
+} as const;
+
 // M04, M05, M07 y M08 (F013): ficha de establecimiento del prestador. Textos de la tabla "Textos nuevos" del contrato F013
 // (clave `miniapp.listing.*`); las etiquetas y los mensajes de campo repiten los ya aprobados de F012 (D-147).
 export const listingTexts = {

@@ -161,8 +161,9 @@ describe("criterio 26: migración aditiva", () => {
     return url.toString();
   };
 
-  it("es la última migración y fuera de las funciones no borra ni cambia nada existente", () => {
-    expect(files().at(-1)).toBe(NAME);
+  it("va justo antes de la de F046 y fuera de las funciones no borra ni cambia nada existente", () => {
+    // D-258 (fila 12): F046 agrega la migración siguiente.
+    expect(files()[files().indexOf(NAME) + 1]).toBe("20261127100000_f046_coordinates.sql");
     const body = readFileSync(resolve(dir, NAME), "utf8")
       .split("\n").filter((line) => !line.trim().startsWith("--")).join("\n")
       .replace(/\$\$[\s\S]*?\$\$/g, "$$$$");

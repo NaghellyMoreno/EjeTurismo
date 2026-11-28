@@ -96,12 +96,14 @@ describe("criterio 24: migración aditiva y permisos mínimos", () => {
 
   it("es posterior a F030 y anterior a F037, y no hay drop, delete ni truncate", () => {
     const files = readdirSync(resolve(process.cwd(), "supabase/migrations")).sort();
-    expect(files.at(-4)).toBe("20261121110000_f032_information_request_replies.sql");
-    expect(files.at(-3)).toBe("20261121120000_f037_request_delete.sql");
+    expect(files.at(-5)).toBe("20261121110000_f032_information_request_replies.sql");
+    expect(files.at(-4)).toBe("20261121120000_f037_request_delete.sql");
     // D-197: F038 agrega la migración siguiente.
-    expect(files.at(-2)).toBe("20261121130000_f038_retention.sql");
+    expect(files.at(-3)).toBe("20261121130000_f038_retention.sql");
     // D-249 (fila 12): F040 agrega la migración de las rutas viajeras.
-    expect(files.at(-1)).toBe("20261126100000_f040_travel_routes.sql");
+    expect(files.at(-2)).toBe("20261126100000_f040_travel_routes.sql");
+    // D-258 (fila 11): F046 agrega la migración de las coordenadas.
+    expect(files.at(-1)).toBe("20261127100000_f046_coordinates.sql");
     expect(sql().replace(/on delete (cascade|set null)/gi, "")).not.toMatch(/\b(drop|delete|truncate)\b/i);
   });
 
