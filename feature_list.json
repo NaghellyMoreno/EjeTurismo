@@ -726,7 +726,7 @@
       "Quitar el enlace de Google Maps dejando las coordenadas e intentar enviar a revisión; verificar que se rechaza porque el enlace es obligatorio (D-003)",
       "Con una cuenta de administrador, agregar coordenadas a un atractivo, confirmar y verificar que quedan publicadas sin validación (D-227, D-005)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F047",
