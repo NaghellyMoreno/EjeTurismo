@@ -255,6 +255,8 @@ export const es = {
     contact: "Contacto",
     guides: "Guías",
     photosUnavailable: "No pude mostrar las fotos de esta ficha por ahora.",
+    // F044: encabezado de los lugares recomendados (D-264, P4).
+    recommendations: "Lugares recomendados:",
   },
   // B19 (F030): solicitud de información desde una ficha publicada. Textos aprobados en D-182, D-183 y D-184. Ninguno ofrece pagar ni
   // asegurar nada; la única aparición de la palabra "reserva" es la aclaración aprobada de que la solicitud no la es (invariante 5).

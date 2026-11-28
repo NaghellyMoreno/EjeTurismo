@@ -9,6 +9,7 @@ export interface DetailLabels {
   schedule: string;
   contact: string;
   guides: string;
+  recommendations: string;
 }
 
 export interface DetailFields {
@@ -20,6 +21,8 @@ export interface DetailFields {
   schedule: string;
   contact: string;
   guidesInfo?: string | null;
+  // Nombres de los lugares recomendados, en su orden (F044).
+  recommendations?: string[];
 }
 
 // Parte `text` en trozos de `limit` o menos: el corte va tras el último salto de línea o espacio que quepa (el separador queda al final del
@@ -42,9 +45,9 @@ export function splitText(text: string, limit: number = TELEGRAM_TEXT_LIMIT, pro
   return chunks;
 }
 
-// Mensajes de texto en el orden de envío. Si todo cabe en un mensaje, uno solo; si no, el texto principal y después los datos de guías
-// (con su etiqueta al inicio), repartidos sin cortar contenido. El último mensaje es el que lleva los botones.
-export function buildListingDetailMessages(fields: DetailFields, labels: DetailLabels): string[] {
+// Datos de la ficha. Si todo cabe en un mensaje, uno solo; si no, el texto principal y después los datos de guías (con su etiqueta
+// al inicio), repartidos sin cortar contenido.
+function dataMessages(fields: DetailFields, labels: DetailLabels): string[] {
   const field = (label: string, value: string) => `${label}: ${value}`;
   const main = [
     fields.name,
@@ -62,4 +65,15 @@ export function buildListingDetailMessages(fields: DetailFields, labels: DetailL
   const whole = `${main}\n\n${guidesLabel}${fields.guidesInfo}`;
   if (whole.length <= TELEGRAM_TEXT_LIMIT) return [whole];
   return [main, ...splitText(`${guidesLabel}${fields.guidesInfo}`, TELEGRAM_TEXT_LIMIT, guidesLabel.length)];
+}
+
+// Mensajes de texto en el orden de envío; el último es el que lleva los botones. La sección de lugares recomendados va al final del
+// último mensaje y, si no cabe, entera en uno propio (D-264, P1).
+export function buildListingDetailMessages(fields: DetailFields, labels: DetailLabels): string[] {
+  const messages = dataMessages(fields, labels);
+  if (!fields.recommendations?.length) return messages;
+  const section = [labels.recommendations, ...fields.recommendations].join("\n");
+  const joined = `${messages.at(-1)}\n\n${section}`;
+  if (joined.length <= TELEGRAM_TEXT_LIMIT) return [...messages.slice(0, -1), joined];
+  return [...messages, ...splitText(section)];
 }

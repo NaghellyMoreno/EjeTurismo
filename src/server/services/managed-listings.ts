@@ -148,8 +148,9 @@ const reload = async (db: Db, listingId: string): Promise<ManagedListing> => (aw
 type RecommendationView = components["schemas"]["ListingRecommendationView"];
 
 // Lugares de cada versión en su orden, solo con los datos de su versión publicada (invariantes 2 y 3). Un lugar sin versión
-// publicada no se devuelve y los demás se numeran sin huecos (D-262, P9). Las versiones sin lugares no aparecen.
-async function loadRecommendations(db: Db, versionIds: string[]): Promise<Map<string, RecommendationView[]>> {
+// publicada no se devuelve y los demás se numeran sin huecos (D-262, P9). Las versiones sin lugares no aparecen. La consulta
+// pública (F044) usa la misma lectura.
+export async function loadRecommendations(db: Db, versionIds: string[]): Promise<Map<string, RecommendationView[]>> {
   const out = new Map<string, RecommendationView[]>();
   if (versionIds.length === 0) return out;
   const rows = await db

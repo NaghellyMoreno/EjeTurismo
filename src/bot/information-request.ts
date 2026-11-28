@@ -7,7 +7,7 @@ import { logError } from "@/server/observability/logger";
 import { scheduleDelivery } from "@/server/notifications";
 import { claimBotSession, clearBotSession, createInformationRequest, getPublishedListing, loadBotSession, saveBotSession } from "@/server/services";
 import type { Db } from "@/server/services";
-import { parseRouteOrigin, REQUEST_PREFIX, REQUEST_START, unpack } from "./callback-ids";
+import { parseRecommendationOrigin, parseRouteOrigin, REQUEST_PREFIX, REQUEST_START, unpack } from "./callback-ids";
 import { isCancelCommand, SessionConflictError } from "./common";
 import { showListingDetail } from "./listing-detail";
 import { send } from "./send";
@@ -29,7 +29,8 @@ interface Session {
   step: Step;
   listingId: string;
   listingName: string;
-  // Lo que sigue al último ":" del detalle de B16 (`<origen><página>` o `v<ruta><página>`); permite regresar al mismo detalle al cancelar.
+  // Origen del detalle de B16 (`<origen><página>`, `v<ruta><página>` o el de un lugar recomendado); permite regresar al mismo
+  // detalle al cancelar.
   backSuffix: string;
   draft: { name?: string; date?: string; partySize?: number; message?: string };
   startedAt: string;
@@ -46,7 +47,7 @@ export const isInformationRequestCallback = (data: string | undefined): data is 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SUFFIX = /^[ge]?[1-9][0-9]{0,5}$/;
-const isSuffix = (text: string) => SUFFIX.test(text) || parseRouteOrigin(text) !== null;
+const isSuffix = (text: string) => SUFFIX.test(text) || parseRouteOrigin(text) !== null || parseRecommendationOrigin(text) !== null;
 
 // Sesión de este formulario con forma válida; cualquier otra cosa (otro formulario, datos forjados) es nula.
 function parseSession(data: unknown): Session | null {

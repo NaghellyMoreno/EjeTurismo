@@ -36,8 +36,25 @@ export function parseRouteOrigin(text: string): { routeId: string; page: number 
   return routeId && page ? { routeId, page } : null;
 }
 
-// B19 (F030): "Solicitar información" desde B16. Usa el prefijo `exp:` de la exploración (exp:r:), por ser un botón del detalle B16. Lleva la ficha y lo que sigue al último ":" del detalle de B16 (`<origen><página>` o `v<ruta><página>`),
-// para que cancelar regrese al mismo detalle.
+// Origen de un lugar recomendado (F044) cuyo recorrido empezó en una lista: r<lista><ficha de partida><página>, con la lista c
+// (categoría, B15), g (directorio gastronómico, B18) o e (rutas y experiencias, B17). `listOrigin` es el origen del detalle de la
+// ficha de partida (`<página>`, `g<página>` o `e<página>`), que es adonde regresa "Volver". Desde una ruta viajera se conserva
+// su origen. Va sin ":" por la solicitud (B19); la página es solo de dígitos, así que una ficha recortada nunca es canónica.
+export const recommendationOrigin = (startId: string, listOrigin: string) => {
+  const page = listOrigin.replace(/^[ge]/, "");
+  const list = page === listOrigin ? "c" : listOrigin[0];
+  return `r${list}${pack(startId)}${page}`;
+};
+export function parseRecommendationOrigin(text: string): { startId: string; listOrigin: string } | null {
+  if (!/^r[cge]/.test(text)) return null;
+  const startId = unpack(text.slice(2, 24));
+  const page = parsePage(text.slice(24));
+  return startId && page ? { startId, listOrigin: `${text[1] === "c" ? "" : text[1]}${page}` } : null;
+}
+
+// B19 (F030): "Solicitar información" desde B16. Usa el prefijo `exp:` de la exploración (exp:r:), por ser un botón del detalle B16.
+// Lleva la ficha y lo que sigue al último ":" del detalle de B16 (`<origen><página>`, `v<ruta><página>` o el origen de un lugar
+// recomendado), para que cancelar regrese al mismo detalle.
 export const REQUEST_PREFIX = "ir:";
 export const REQUEST_START = "exp:r:";
 export const requestStartData = (listingId: string, back: string) => `${REQUEST_START}${pack(listingId)}:${back.slice(back.lastIndexOf(":") + 1)}`;

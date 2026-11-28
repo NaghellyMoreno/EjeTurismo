@@ -4,7 +4,7 @@ import type { Config } from "@/server/config";
 import { AppError } from "@/server/errors";
 import { getPublishedListing, listCatalog, listMunicipalities, listPublishedListings } from "@/server/services";
 import type { Db } from "@/server/services";
-import { MAX_PAGE, pack, parsePage, parseRouteOrigin, ROUTE_LIST, ROUTE_VIEW, ROUTES_START, unpack } from "./callback-ids";
+import { MAX_PAGE, pack, parsePage, parseRecommendationOrigin, parseRouteOrigin, ROUTE_LIST, ROUTE_VIEW, ROUTES_START, unpack } from "./callback-ids";
 import { showListingDetail } from "./listing-detail";
 import { send } from "./send";
 import { es } from "./texts/es";
@@ -49,8 +49,10 @@ type Parsed = { action: "municipalities" } | { action: "categories"; municipalit
   | { action: "back"; listingId: string; page: number; origin: Origin }
   | { action: "experienceTypes"; municipalityId: string } | { action: "experienceList"; municipalityId: string; experienceTypeId: string; page: number }
   | { action: "gastroMunicipalities" } | { action: "gastroList"; municipalityId: string; page: number }
-  // B22 (F042): lista de rutas viajeras, una ruta y el detalle de una de sus paradas.
-  | { action: "routeList"; page: number } | { action: "route"; routeId: string; page: number } | { action: "routeStop"; listingId: string; origin: string };
+  // B22 (F042): lista de rutas viajeras y una ruta.
+  | { action: "routeList"; page: number } | { action: "route"; routeId: string; page: number }
+  // Detalle de una parada de ruta viajera (F042) o de un lugar recomendado (F044): el origen decide el regreso.
+  | { action: "linkedDetail"; listingId: string; origin: string };
 
 export function parseExploreCallback(data: string): Parsed | null {
   if (Buffer.byteLength(data) > 64) return null;
@@ -101,10 +103,10 @@ export function parseExploreCallback(data: string): Parsed | null {
   for (const [prefix, action] of [[DETAIL, "detail"], [BACK, "back"]] as const) {
     if (!data.startsWith(prefix)) continue;
     const parts = data.slice(prefix.length).split(":");
-    // Una parada solo se abre (`exp:d:`); su regreso es el `callback_data` de la ruta.
-    if (action === "detail" && parts.length === 2 && parseRouteOrigin(parts[1])) {
+    // Una parada o un lugar recomendado solo se abre (`exp:d:`); su regreso es el `callback_data` de la ruta o de la ficha de partida.
+    if (action === "detail" && parts.length === 2 && (parseRouteOrigin(parts[1]) || parseRecommendationOrigin(parts[1]))) {
       const listingId = unpack(parts[0]);
-      return listingId ? { action: "routeStop", listingId, origin: parts[1] } : null;
+      return listingId ? { action: "linkedDetail", listingId, origin: parts[1] } : null;
     }
     const origin: Origin = parts[1]?.startsWith(GASTRO_PAGE) ? GASTRO_PAGE : parts[1]?.startsWith(EXPERIENCE_PAGE) ? EXPERIENCE_PAGE : "";
     const pageText = origin ? parts[1].slice(1) : parts[1];
@@ -226,8 +228,9 @@ async function loadDetail(ctx: Context, deps: ExploreDeps, actor: Actor, listing
   }
 }
 
-// Parada de una ruta viajera (F042): no se comprueba que la ficha siga en la ruta (D-260, P8; ADR 0006).
-async function showRouteStop(ctx: Context, deps: ExploreDeps, actor: Actor, listingId: string, origin: string) {
+// Parada de una ruta viajera (F042) o lugar recomendado (F044): no se comprueba que la ficha siga en la ruta (D-260, P8) ni que
+// se siga recomendando (D-264, P3); solo se abre si está publicada (ADR 0006).
+async function showLinkedDetail(ctx: Context, deps: ExploreDeps, actor: Actor, listingId: string, origin: string) {
   const detail = await loadDetail(ctx, deps, actor, listingId);
   if (detail) await showListingDetail(ctx, detail, origin);
 }
@@ -254,7 +257,7 @@ export async function handleExploreCallback(ctx: Context, deps: ExploreDeps, act
   if (parsed.action === "gastroList") return showGastroList(ctx, deps, actor, parsed.municipalityId, parsed.page);
   if (parsed.action === "routeList") return void ((await showRouteList(ctx, deps.db(), actor, parsed.page, EXPLORE_START)) || (await stale(ctx)));
   if (parsed.action === "route") return void ((await showRoute(ctx, deps.db(), actor, parsed.routeId, parsed.page)) || (await stale(ctx)));
-  if (parsed.action === "routeStop") return showRouteStop(ctx, deps, actor, parsed.listingId, parsed.origin);
+  if (parsed.action === "linkedDetail") return showLinkedDetail(ctx, deps, actor, parsed.listingId, parsed.origin);
   if (parsed.action === "experienceTypes") return showExperienceTypes(ctx, deps, actor, parsed.municipalityId);
   if (parsed.action === "experienceList") return showExperienceList(ctx, deps, actor, parsed.municipalityId, parsed.experienceTypeId, parsed.page);
   if (parsed.action === "detail") return showDetail(ctx, deps, actor, parsed.listingId, parsed.page, false, parsed.origin);

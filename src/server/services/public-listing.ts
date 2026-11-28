@@ -4,7 +4,7 @@ import { assertConsented } from "@/server/auth/consent-guard";
 import { AppError } from "@/server/errors";
 import { downloadPhoto, getStorage, type PhotoStorage } from "@/server/storage";
 import { getConsentState } from "./consent";
-import { uuidPattern } from "./managed-listings";
+import { loadRecommendations, uuidPattern } from "./managed-listings";
 import { loadPhotos } from "./photo-views";
 import type { Db } from "./types";
 
@@ -13,7 +13,8 @@ export type PublicListingDetail = components["schemas"]["PublicListingDetail"];
 const notFound = () => new AppError("not_found", 404, "Ficha no encontrada", undefined, { detail: "No encontramos esa ficha." });
 
 // GET /api/v1/public/listings/{listingId} (getPublishedListing, F020 P1): solo la versión publicada, con sus fotos y URLs firmadas de
-// lectura (invariante 3). Exige el aviso vigente (D-039). No devuelve datos del prestador ni número de identidad (invariante 7).
+// lectura y los lugares que recomienda y siguen publicados (F044; invariante 3). Exige el aviso vigente (D-039). No devuelve datos del
+// prestador ni número de identidad (invariante 7).
 export async function getPublishedListing(db: Db, actor: Actor, listingId: string, now: Date = new Date(), storage: PhotoStorage = getStorage()): Promise<PublicListingDetail> {
   assertConsented(await getConsentState(db, actor.telegramUserId));
   if (!uuidPattern.test(listingId)) throw notFound();
@@ -47,6 +48,7 @@ export async function getPublishedListing(db: Db, actor: Actor, listingId: strin
     .executeTakeFirst();
   if (!row) throw notFound();
   const photos = (await loadPhotos(db, [row.id], storage, now)).get(row.id)?.photos ?? [];
+  const recommendations = (await loadRecommendations(db, [row.id])).get(row.id)?.map((item) => item.place) ?? [];
   return {
     id: listingId,
     kind: row.kind,
@@ -65,6 +67,7 @@ export async function getPublishedListing(db: Db, actor: Actor, listingId: strin
     photos,
     acceptsRequests: row.provider_active === true,
     publishedAt: (row.decided_at ?? row.created_at).toISOString(),
+    recommendations,
   };
 }
 

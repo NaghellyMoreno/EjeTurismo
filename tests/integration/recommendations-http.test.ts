@@ -347,7 +347,7 @@ describe("criterio 13: getReview y changedFields", () => {
 });
 
 describe("criterio 14: aprobar", () => {
-  it("la publicada queda con la lista aprobada, la anterior conserva la suya y la respuesta pública no la trae", async () => {
+  it("la publicada queda con la lista aprobada, la anterior conserva la suya y la respuesta pública trae la aprobada", async () => {
     const [a, b, c] = await threePlaces();
     const own = await insertListing(owner, world, { name: "Aprobada", recommendations: [a.id] });
     const saved = await ok(await api.save(PEOPLE.provider, own.listingId, saveBody("establishment", list([c.id, b.id]))), 200, "ManagedListing");
@@ -358,7 +358,7 @@ describe("criterio 14: aprobar", () => {
     expect(await stored(owner, own.listingId, "published")).toEqual([c.id, b.id]);
     expect(await stored(owner, own.listingId, "superseded")).toEqual([a.id]);
     const open = await ok(await api.published(PEOPLE.visitor, own.listingId), 200, "PublicListingDetail");
-    expect(open).not.toHaveProperty("recommendations");
+    expect(open.recommendations).toEqual(viewOf([c, b]).map((item) => item.place));
   });
 });
 
