@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- cargas útiles de llamadas salientes sin tipar */
 import type { Pool } from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { pack } from "@/bot/callback-ids";
 import { es } from "@/bot/texts/es";
 import { createTestBot } from "../helpers/bot";
@@ -12,6 +12,13 @@ import {
 import { callbackUpdate, textUpdate } from "../helpers/telegram";
 
 // F030, criterios 1 a 4, 6 a 16, 21 (bot) y 27: B16, B19 y el formulario sobre `bot_sessions`, observados en las llamadas salientes.
+// D-261: la alerta B14 al prestador sale en segundo plano (`after()`); se encola y solo se envía cuando la prueba llama a `flush`.
+const afterTasks = vi.hoisted(() => [] as Array<() => unknown>);
+vi.mock("next/server", () => ({ after: (task: () => unknown) => void afterTasks.push(task) }));
+const flush = async () => {
+  while (afterTasks.length) await afterTasks.shift()!();
+};
+
 let owner: Pool;
 let world: InfoWorld;
 let clock = CLOCK;
@@ -62,6 +69,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   clock = CLOCK;
+  afterTasks.length = 0;
   await resetDb(owner);
   world = await seedInfoWorld(owner);
   t.clear();
@@ -286,6 +294,7 @@ describe("criterio 15: doble Confirmar", () => {
     await advanceTo("confirm");
     await press(V, confirmData);
     expect(await counterOf(owner, world.accounts[V])).toBe(1);
+    await flush(); // la alerta del primer toque se entrega antes de observar el segundo
     t.clear();
     await press(V, confirmData);
     expect(t.texts()).toEqual([T.alreadySent]);
@@ -401,6 +410,7 @@ describe("criterio 16: sin pagos, reservas ni disponibilidad", () => {
     await advanceTo("confirm");
     await owner.query("insert into app.rate_limit_counters (account_id, action, window_start, count) values ($1, 'information_request', $2, 10) on conflict (account_id, action, window_start) do update set count = 10", [world.accounts[V], new Date(Math.floor(clock.getTime() / 86400000) * 86400000)]);
     await press(V, confirmData);
+    await flush(); // la alerta al prestador también se revisa
     const outgoing = allOutgoing();
     expect(outgoing.length).toBeGreaterThan(20);
     expect(forbiddenIn(outgoing)).toEqual([]);
