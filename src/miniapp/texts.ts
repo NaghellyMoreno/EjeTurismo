@@ -124,6 +124,21 @@ export const coordinateTexts = {
   },
 } as const;
 
+// F043: recomendaciones en M05 y M08 (tabla "Textos nuevos" del contrato F043, D-262, P10). Los mensajes de error viven en
+// `@/lib/recommendation-rules`, compartidos con el servidor.
+export const recommendationTexts = {
+  title: "Recomendaciones (opcional)",
+  hint: "Elige hasta 10 lugares publicados para recomendar. Pasan por la revisión de la ficha.",
+  placeLabel: "Lugar publicado",
+  add: "Agregar recomendación",
+  empty: "Todavía no hay recomendaciones.",
+  choose: "Elige un lugar publicado.",
+  noPlaces: "Todavía no hay otros lugares publicados para recomendar.",
+  loadError: "No pudimos cargar los lugares publicados. Inténtalo de nuevo.",
+  detailLabel: "Recomendaciones",
+  none: "Sin recomendaciones",
+} as const;
+
 // M04, M05, M07 y M08 (F013): ficha de establecimiento del prestador. Textos de la tabla "Textos nuevos" del contrato F013
 // (clave `miniapp.listing.*`); las etiquetas y los mensajes de campo repiten los ya aprobados de F012 (D-147).
 export const listingTexts = {

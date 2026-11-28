@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { COORDINATE_AXES, COORDINATE_ERRORS, isCoordinateInRange, type Coordinates } from "@/lib/coordinate-rules";
+import { RECOMMENDATION_ERRORS, RECOMMENDATION_LIMIT, recommendationError } from "@/lib/recommendation-rules";
 import type { FieldError } from "@/server/errors";
 import { isGoogleMapsUrl } from "./maps-url";
 
@@ -122,7 +123,7 @@ export type ParsedCreate =
 const ROOT_KEYS = ["kind", "content", "confirmed"];
 const TEXT_FIELDS = ["name", "description", "schedule", "contact", "mapsUrl"] as const;
 const CONTENT_KEYS = [...TEXT_FIELDS, "municipalityId", "categoryId", "coordinates"];
-const NOT_ALLOWED_FOR_ATTRACTION = ["establishmentTypeId", "experienceTypeId", "guidesInfo"];
+const NOT_ALLOWED_FOR_ATTRACTION = ["establishmentTypeId", "experienceTypeId", "guidesInfo", "recommendedListingIds"];
 
 // Valida el cuerpo de `createListing`. Solo el camino `attraction` del administrador (F012): otro `kind` válido devuelve
 // `forbiddenKind` (403). Los textos se guardan sin los espacios de los extremos; un texto vacío o solo de espacios es `required`.
@@ -227,6 +228,8 @@ export type ProviderKind = "establishment" | "route_experience";
 export interface DraftContent {
   // F046 (D-237): sin la clave, el borrador conserva sus coordenadas; `null` las quita.
   coordinates?: Coordinates | null;
+  // F043 (D-237): sin la clave, el borrador conserva sus recomendaciones; la lista las reemplaza. En minúsculas y sin repetir.
+  recommendedListingIds?: string[];
   name: string;
   municipalityId: string;
   categoryId: string | null;
@@ -240,7 +243,7 @@ export interface DraftContent {
 }
 
 const OPTIONAL_TEXT_FIELDS = ["description", "schedule", "contact", "mapsUrl"] as const;
-const BASE_KEYS = ["name", "municipalityId", "categoryId", ...OPTIONAL_TEXT_FIELDS, "coordinates"];
+const BASE_KEYS = ["name", "municipalityId", "categoryId", ...OPTIONAL_TEXT_FIELDS, "coordinates", "recommendedListingIds"];
 const KEYS_BY_KIND: Record<ProviderKind, string[]> = {
   establishment: [...BASE_KEYS, "establishmentTypeId"],
   route_experience: [...BASE_KEYS, "experienceTypeId", "guidesInfo"],
@@ -250,6 +253,23 @@ const NOT_ALLOWED_BY_KIND: Record<ProviderKind, string[]> = {
   route_experience: ["establishmentTypeId"],
 };
 const est = (field: string, code: string): FieldError => fieldError(field, code, "establishment");
+
+// F043: forma de `content.recommendedListingIds`. Con más de 10 no se informan errores por elemento; cada repetición, sin
+// distinguir mayúsculas, tiene el suyo. Que cada lugar exista y esté publicado lo comprueba el servicio contra la base.
+function parseRecommendations(raw: unknown, errors: FieldError[]): string[] | undefined {
+  const listError = (code: "invalid" | "too_many") => void errors.push({ field: "recommendedListingIds", code, message: RECOMMENDATION_ERRORS[code] });
+  if (!Array.isArray(raw)) return listError("invalid");
+  if (raw.length > RECOMMENDATION_LIMIT) return listError("too_many");
+  const before = errors.length;
+  const ids: string[] = [];
+  raw.forEach((value: unknown, index) => {
+    if (!isUuid(value)) return void errors.push(recommendationError(index, "invalid"));
+    const id = value.toLowerCase();
+    if (ids.includes(id)) errors.push(recommendationError(index, "duplicate_item"));
+    ids.push(id);
+  });
+  return errors.length === before ? ids : undefined;
+}
 
 // Contenido de un borrador (P6): solo `name` y `municipalityId` son obligatorios; un campo opcional vacío (`""`, solo
 // espacios o `null`) se guarda como NULL (para `guidesInfo`, D-169). Reúne todos los errores en `errors`.
@@ -309,6 +329,7 @@ function parseDraftContent(content: unknown, errors: FieldError[], kind: Provide
     else value.guidesInfo = guides.trim() === "" ? null : guides.trim();
   }
   if (content.coordinates !== undefined) value.coordinates = parseCoordinates(content.coordinates, errors);
+  if (content.recommendedListingIds !== undefined) value.recommendedListingIds = parseRecommendations(content.recommendedListingIds, errors);
   return errors.length === before ? value : undefined;
 }
 

@@ -1,4 +1,5 @@
 import { sql } from "kysely";
+import { recommendationError } from "@/lib/recommendation-rules";
 import type { components } from "@/shared/api/schema";
 import type { Actor } from "@/server/auth/actor";
 import { assertConsented } from "@/server/auth/consent-guard";
@@ -84,6 +85,7 @@ export async function loadManagedListing(db: Db, listingId: string, now: Date = 
     .execute();
 
   const photosByVersion = await loadPhotos(db, rows.map((row) => row.id), undefined, now);
+  const recommendationsByVersion = await loadRecommendations(db, rows.map((row) => row.id));
   const view = (row: (typeof rows)[number]): ListingVersionView => ({
     id: row.id,
     versionNumber: row.version_number,
@@ -102,6 +104,8 @@ export async function loadManagedListing(db: Db, listingId: string, now: Date = 
       mapsUrl: row.maps_url,
       // F046: la clave se omite cuando la versión no tiene coordenadas.
       ...(row.latitude !== null && row.longitude !== null ? { coordinates: { latitude: row.latitude, longitude: row.longitude } } : {}),
+      // F043: la clave se omite cuando la versión no tiene recomendaciones (D-262, P7).
+      ...(recommendationsByVersion.has(row.id) ? { recommendations: recommendationsByVersion.get(row.id) } : {}),
     },
     photos: photosByVersion.get(row.id)?.photos ?? [],
     photosTotalBytes: photosByVersion.get(row.id)?.totalBytes ?? 0,
@@ -139,9 +143,78 @@ export async function loadManagedListing(db: Db, listingId: string, now: Date = 
 
 const reload = async (db: Db, listingId: string): Promise<ManagedListing> => (await loadManagedListing(db, listingId))!.managed;
 
+// ---- Recomendaciones (F043) ---------------------------------------------------------------------------------------
+
+type RecommendationView = components["schemas"]["ListingRecommendationView"];
+
+// Lugares de cada versión en su orden, solo con los datos de su versión publicada (invariantes 2 y 3). Un lugar sin versión
+// publicada no se devuelve y los demás se numeran sin huecos (D-262, P9). Las versiones sin lugares no aparecen.
+async function loadRecommendations(db: Db, versionIds: string[]): Promise<Map<string, RecommendationView[]>> {
+  const out = new Map<string, RecommendationView[]>();
+  if (versionIds.length === 0) return out;
+  const rows = await db
+    .selectFrom("listing_version_recommendations as r")
+    .innerJoin("listings as l", "l.id", "r.recommended_listing_id")
+    .innerJoin("listing_versions as v", (join) => join.onRef("v.listing_id", "=", "l.id").on("v.status", "=", "published"))
+    .innerJoin("municipalities as m", "m.id", "v.municipality_id")
+    .select(["r.version_id", "l.id", "l.kind", "v.name", "m.id as municipality_id", "m.name as municipality_name"])
+    .where("r.version_id", "in", versionIds)
+    .orderBy("r.position")
+    .execute();
+  for (const row of rows) {
+    const items = out.get(row.version_id) ?? [];
+    items.push({
+      position: items.length + 1,
+      place: { id: row.id, kind: row.kind, name: row.name, municipality: { id: row.municipality_id, name: row.municipality_name } },
+      isPublished: true,
+    });
+    out.set(row.version_id, items);
+  }
+  return out;
+}
+
+// Errores de las referencias, por índice en `ids` (en minúsculas): la propia ficha, un identificador inexistente o una ficha sin
+// versión publicada. Las fichas no se despublican por la API, así que comprobar antes de guardar no deja una ventana de error
+// (el disparador es el respaldo).
+async function recommendationErrors(db: Db, ids: string[], listingId?: string): Promise<FieldError[]> {
+  if (ids.length === 0) return [];
+  const found = await db
+    .selectFrom("listings as l")
+    .leftJoin("listing_versions as v", (join) => join.onRef("v.listing_id", "=", "l.id").on("v.status", "=", "published"))
+    .select(["l.id", "v.id as published_id"])
+    .where("l.id", "in", ids)
+    .execute();
+  const published = new Map(found.map((row) => [row.id, row.published_id !== null]));
+  return ids.flatMap((id, index) => {
+    if (id === listingId?.toLowerCase()) return [recommendationError(index, "self_reference")];
+    if (!published.has(id)) return [recommendationError(index, "not_found")];
+    return published.get(id) ? [] : [recommendationError(index, "not_published")];
+  });
+}
+
+async function replaceRecommendations(trx: Db, versionId: string, ids: string[]): Promise<void> {
+  await trx.deleteFrom("listing_version_recommendations").where("version_id", "=", versionId).execute();
+  if (ids.length === 0) return;
+  await trx
+    .insertInto("listing_version_recommendations")
+    .values(ids.map((id, index) => ({ version_id: versionId, position: index + 1, recommended_listing_id: id })))
+    .execute();
+}
+
+// El borrador nuevo copia, en orden y sin huecos, los lugares de la versión de partida que siguen publicados (D-262, P9).
+async function copyRecommendations(trx: Db, fromVersionId: string, toVersionId: string): Promise<void> {
+  await sql`
+    insert into app.listing_version_recommendations (version_id, position, recommended_listing_id)
+    select ${toVersionId}, row_number() over (order by r.position), r.recommended_listing_id
+    from app.listing_version_recommendations r
+    where r.version_id = ${fromVersionId}
+      and exists (select 1 from app.listing_versions p where p.listing_id = r.recommended_listing_id and p.status = 'published')`.execute(trx);
+}
+
 // ---- Referencias del contenido ------------------------------------------------------------------------------------
 
-async function checkReferences(db: Db, content: DraftContent): Promise<{ municipalityName: string }> {
+// `listingId` es la ficha que se guarda (no existe todavía al crearla).
+async function checkReferences(db: Db, content: DraftContent, listingId?: string): Promise<{ municipalityName: string }> {
   const [municipality, category, type, experience] = await Promise.all([
     db.selectFrom("municipalities").select("name").where("id", "=", content.municipalityId).executeTakeFirst(),
     content.categoryId ? db.selectFrom("categories").select("id").where("id", "=", content.categoryId).executeTakeFirst() : Promise.resolve(true),
@@ -155,6 +228,7 @@ async function checkReferences(db: Db, content: DraftContent): Promise<{ municip
   if (!type) missing.push(notFound("establishmentTypeId"));
   // El tipo de experiencia inexistente responde `invalid` (F018, criterio 4).
   if (!experience) missing.push({ field: "experienceTypeId", code: "invalid", message: listingErrorMessage("experienceTypeId", "invalid") });
+  missing.push(...(await recommendationErrors(db, content.recommendedListingIds ?? [], listingId)));
   if (missing.length > 0) throw validationFailed(missing);
   return { municipalityName: municipality!.name };
 }
@@ -200,10 +274,12 @@ export async function createListing(db: Db, config: Config, actor: Actor, rawBod
         .values({ kind, business_id: business.id, created_by_account_id: caller.accountId, created_at: now })
         .returning("id")
         .executeTakeFirstOrThrow();
-      await trx
+      const version = await trx
         .insertInto("listing_versions")
         .values({ listing_id: listing.id, version_number: 1, status: "draft", ...contentColumns(content), created_at: now, updated_at: now })
-        .execute();
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await replaceRecommendations(trx, version.id, content.recommendedListingIds ?? []);
       await trx
         .insertInto("audit_events")
         .values({
@@ -268,7 +344,8 @@ export async function saveListingDraft(db: Db, config: Config, actor: Actor, lis
       const listingRow = await trx.selectFrom("listings").select("kind").where("id", "=", listingId).executeTakeFirstOrThrow();
       const parsed = parseDraftSave(rawBody, listingRow.kind as ProviderKind);
       if (!parsed.ok) throw validationFailed(parsed.errors);
-      await checkReferences(trx, parsed.content);
+      await checkReferences(trx, parsed.content, listingId);
+      const { recommendedListingIds } = parsed.content;
       if (reopen) {
         const created = await trx
           .insertInto("listing_versions")
@@ -281,8 +358,12 @@ export async function saveListingDraft(db: Db, config: Config, actor: Actor, lis
           insert into app.listing_photos (version_id, blob_pathname, content_type, size_bytes, position, telegram_file_id, uploaded_by)
           select ${created.id}, blob_pathname, content_type, size_bytes, position, telegram_file_id, uploaded_by
           from app.listing_photos where version_id = ${reopen.id} order by position`.execute(trx);
+        // F043: igual con las recomendaciones, salvo que el cuerpo traiga su lista.
+        if (recommendedListingIds === undefined) await copyRecommendations(trx, reopen.id, created.id);
+        else await replaceRecommendations(trx, created.id, recommendedListingIds);
       } else {
         await trx.updateTable("listing_versions").set({ ...contentColumns(parsed.content), updated_at: now }).where("id", "=", open!.id).execute();
+        if (recommendedListingIds !== undefined) await replaceRecommendations(trx, open!.id, recommendedListingIds);
       }
       return await reload(trx, listingId);
     });
@@ -317,6 +398,9 @@ export async function submitListingForReview(db: Db, config: Config, actor: Acto
         kind as ProviderKind,
       ),
     );
+    // F043: los lugares guardados deben seguir publicados; el índice es el de la lista en la base (D-262, P9).
+    const recommended = await trx.selectFrom("listing_version_recommendations").select("recommended_listing_id").where("version_id", "=", version.id).orderBy("position").execute();
+    errors.push(...(await recommendationErrors(trx, recommended.map((row) => row.recommended_listing_id), listingId)));
     const parsed = parseSubmission(rawBody);
     if (!parsed.ok) errors.push(...parsed.errors);
     if (errors.length > 0) throw validationFailed(errors);

@@ -580,6 +580,40 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* F043: recomendaciones en M05 (cada lugar como tarjeta) y en M08. Un nombre largo sin espacios se parte. */
+.screen [data-testid="recommendation-section"] ol,
+.screen .listing-list dd ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screen [data-testid="recommendation-section"] ol {
+  margin-bottom: 0.75rem;
+}
+
+.screen [data-testid="listing-recommendation"] {
+  margin-bottom: 0.625rem;
+  padding: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--color-soft);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+
+.screen [data-testid="listing-recommendation"][aria-invalid="true"] {
+  border-color: var(--color-primary-dark);
+  border-width: 2px;
+}
+
+.screen [data-testid="listing-recommendation"] .buttonrow {
+  margin-top: 0.5rem;
+}
+
+.screen [data-testid="recommendation-section"] button.block {
+  margin-top: 0.75rem;
+}
+
 /* ---------- D-206: componentes del prototipo ---------- */
 
 .sr-only {

@@ -6,7 +6,9 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { checkCoordinateInputs } from "@/lib/coordinate-rules";
 import type { components } from "@/shared/api/schema";
 import { CoordinateFields, coordinateInputs, coordinateServerErrors } from "./coordinate-fields";
+import { RequestFailure } from "./all-pages";
 import { PhotoPanel } from "./photos-screen";
+import { loadPlaces, noRecommendationErrors, type Place, RecommendationFields, recommendationServerErrors } from "./recommendation-fields";
 import { useBackHandler } from "./shell";
 import { listingTexts as t, miniappTexts, wizardTexts as w } from "./texts";
 import { type Api, useProviderSession } from "./use-provider-session";
@@ -46,6 +48,10 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
   const [lists, setLists] = useState<Lists>({ municipalities: [], categories: [], types: [], experienceTypes: [], failed: false });
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
+  // F043: lugares publicados que se pueden recomendar (nulo si su carga falló), los elegidos y sus errores.
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  const [recommendations, setRecommendations] = useState<Place[]>([]);
+  const [recommendationErrors, setRecommendationErrors] = useState(noRecommendationErrors);
   const [summary, setSummary] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -70,15 +76,19 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
     if (!api) return;
     let cancelled = false;
     (async () => {
-      const [municipalities, categories, types, experienceTypes] = await Promise.all([
+      const [municipalities, categories, types, experienceTypes, published] = await Promise.all([
         api.GET("/api/v1/municipalities"),
         api.GET("/api/v1/categories"),
         api.GET("/api/v1/establishment-types"),
         api.GET("/api/v1/experience-types"),
+        // Si falla, el formulario sigue disponible y avisa en la sección (D-262, P12).
+        loadPlaces(api).catch((failure: unknown) => (failure instanceof RequestFailure ? failure.status : 0)),
       ]);
       if (cancelled) return;
-      if ([municipalities, categories, types, experienceTypes].some((r) => r.response.status === 401)) return setSession({ kind: "session-error" });
-      if ([municipalities, categories, types, experienceTypes].some((r) => r.response.status === 403)) return setStep("forbidden");
+      const statuses = [...[municipalities, categories, types, experienceTypes].map((r) => r.response.status), published];
+      if (statuses.includes(401)) return setSession({ kind: "session-error" });
+      if (statuses.includes(403)) return setStep("forbidden");
+      setPlaces(Array.isArray(published) ? published : null);
       setLists({
         municipalities: municipalities.data ?? [],
         categories: categories.data ?? [],
@@ -112,6 +122,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
         mapsUrl: content.mapsUrl ?? "",
         ...coordinateInputs(content.coordinates),
       });
+      setRecommendations(content.recommendations?.map((item) => item.place) ?? []);
       setStep("ready");
     })().catch(() => {
       if (!cancelled) setSession({ kind: "session-error" });
@@ -126,12 +137,27 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
     setSaved(false);
   };
 
+  // Al cambiar la lista, los errores por posición dejan de corresponder.
+  const changeRecommendations = (next: Place[]) => {
+    setRecommendations(next);
+    setRecommendationErrors(noRecommendationErrors);
+    setSaved(false);
+  };
+
+  const clearErrors = (next: Errors = {}) => {
+    setErrors(next);
+    setRecommendationErrors(noRecommendationErrors);
+  };
+
   const showServerErrors = (items: FieldError[] | undefined) => {
     const fromServer: Errors = coordinateServerErrors(items ?? []);
     for (const item of items ?? []) if (isErrorKey(item.field) && !fromServer[item.field]) fromServer[item.field] = item.message;
+    const places = recommendationServerErrors(items ?? []);
     setErrors(fromServer);
+    setRecommendationErrors(places);
     setSummary(t.invalid);
-    if (Object.keys(fromServer).some((key) => key !== "thirdPartyAuthorizationDeclared")) setWizard(2);
+    const fields = [...Object.keys(fromServer), ...Object.keys(places.byIndex), ...(places.section ? ["recommendations"] : [])];
+    if (fields.some((key) => key !== "thirdPartyAuthorizationDeclared")) setWizard(2);
   };
 
   // Crea la ficha (POST) o reemplaza el borrador (PUT). Muestra el error que corresponda y devuelve si salió bien.
@@ -146,7 +172,8 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
       return { ok: false };
     }
     // F046: siempre viajan; `null` (dos campos vacíos) las quita (D-237).
-    const common = { ...texts, coordinates: point.coordinates };
+    // F043: también viaja siempre la lista que se ve; vacía las quita.
+    const common = { ...texts, coordinates: point.coordinates, recommendedListingIds: recommendations.map((place) => place.id) };
     const content = kind === "route_experience" ? { ...common, experienceTypeId, guidesInfo } : { ...common, establishmentTypeId };
     const existing = idRef.current;
     const result = existing
@@ -193,7 +220,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
     guarded(async (api) => {
       const outcome = await persist(api, t.genericError);
       if (outcome.ok) {
-        setErrors({});
+        clearErrors();
         setSummary(null);
         setSaved(true);
         // Desde el paso "Guardar borrador" se sigue a las fotos; desde "Información" se queda en el mismo paso.
@@ -211,7 +238,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
         body: { confirmed: true, thirdPartyAuthorizationDeclared: true },
       });
       if (response.status === 200) {
-        setErrors({});
+        clearErrors();
         setSummary(null);
         return setStep("submitted");
       }
@@ -233,7 +260,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
     event.preventDefault();
     const missing = coordinateErrors();
     for (const field of ["name", "municipalityId"] as const) if (draft[field] === "") missing[field] = t.required[field];
-    setErrors(missing);
+    clearErrors(missing);
     // Si faltan campos, el aviso junto a los botones muestra que el botón respondió aunque el campo marcado quede arriba.
     setSummary(Object.keys(missing).length > 0 ? t.invalid : null);
     setSaved(false);
@@ -245,7 +272,7 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
     const missing = coordinateErrors();
     const required = kind === "route_experience" ? [...REQUIRED, "experienceTypeId" as const] : REQUIRED;
     for (const field of required) if (draft[field] === "") missing[field] = t.required[field];
-    setErrors(missing);
+    clearErrors(missing);
     // Si faltan campos, el aviso junto a los botones muestra que el botón respondió aunque el campo marcado quede arriba.
     setSummary(Object.keys(missing).length > 0 ? t.invalid : null);
     setSaved(false);
@@ -412,6 +439,14 @@ export function ListingFormScreen({ listingId }: { listingId?: string }) {
                         <p id="listing-field-guidesInfo-hint">{t.form.guidesInfoHint}</p>
                       </>
                     ))}
+                  <RecommendationFields
+                    places={places}
+                    ownId={savedId}
+                    chosen={recommendations}
+                    errors={recommendationErrors}
+                    onChange={changeRecommendations}
+                    onErrors={setRecommendationErrors}
+                  />
                 </>
               )}
               {(wizard === 3 || wizard === 5) && review}

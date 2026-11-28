@@ -134,6 +134,8 @@ export const es = {
     },
     // F046 (D-257, P3): la versión pendiente quita las coordenadas publicadas.
     noCoordinates: "Sin coordenadas",
+    // F043 (D-262, P10): la versión pendiente quita las recomendaciones publicadas.
+    noRecommendations: "Sin recomendaciones",
   },
   // B11 (F029): historial de estados de una ficha para el administrador. Sin número de identidad ni ID de Telegram.
   history: {

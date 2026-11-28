@@ -92,6 +92,8 @@ const CONTENT_FIELDS: [ChangedField, (v: ListingVersionView) => string | null][]
   // F046: cambian si difiere la latitud o la longitud.
   ["coordinates", (v) => (v.content.coordinates ? formatCoordinates(v.content.coordinates) : null)],
   ["guidesInfo", (v) => v.content.guidesInfo ?? null],
+  // F043 (D-262, P6): cambian si difiere la lista de lugares, incluido su orden; no si un lugar cambia de nombre.
+  ["recommendations", (v) => v.content.recommendations?.map((item) => item.place.id).join() ?? null],
 ];
 
 // P5: sin versión publicada, los campos que traen valor; con ella, solo los distintos (`photos` llega con F020).

@@ -1,7 +1,9 @@
 import { type Context, InlineKeyboard } from "grammy";
 import { formatCoordinates } from "@/lib/coordinate-rules";
+import { placeLabel } from "@/lib/recommendation-rules";
 import type { Actor } from "@/server/auth/actor";
 import type { Config } from "@/server/config";
+import { splitText, TELEGRAM_TEXT_LIMIT } from "@/server/domain/listing-detail";
 import { normalizeReason } from "@/server/domain/review";
 import { AppError } from "@/server/errors";
 import { scheduleDelivery } from "@/server/notifications";
@@ -155,10 +157,27 @@ async function showDetail(ctx: Context, deps: ReviewDeps, actor: Actor, id: stri
   // F046 (P3): solo los valores propuestos; «Sin coordenadas» si quita las publicadas y sin línea si ninguna versión las tiene.
   const coordinates = content.coordinates ? formatCoordinates(content.coordinates) : review.published?.content.coordinates ? es.review.noCoordinates : null;
   if (coordinates) lines.push(`${es.review.fields.coordinates}: ${coordinates}`);
+  // F043 (D-262, P5): como las coordenadas, la lista propuesta; «Sin recomendaciones» si quita las publicadas.
+  const places = content.recommendations ?? [];
+  if (places.length > 0) lines.push(`${es.review.fields.recommendations}:`, ...places.map(({ position, place }) => `${position}. ${placeLabel(place)}`));
+  else if (review.published?.content.recommendations) lines.push(`${es.review.fields.recommendations}: ${es.review.noRecommendations}`);
   if (!review.published) lines.push(es.review.firstReview);
   if (review.changedFields.length > 0) lines.push(es.review.changed(review.changedFields.map((field) => es.review.fields[field]).join(", ")));
   const keyboard = new InlineKeyboard().text(es.review.approve, `${APPROVE}${id}`).text(es.review.reject, `${REJECT}${id}`);
-  await send(ctx, lines.join("\n"), keyboard);
+  const messages = packLines(lines);
+  for (const [index, text] of messages.entries()) await send(ctx, text, index === messages.length - 1 ? keyboard : undefined);
+}
+
+// Un detalle más largo que un mensaje de Telegram se reparte sin cortar líneas (D-262, P5); solo una línea que por sí sola no
+// cupiera se partiría.
+function packLines(lines: string[]): string[] {
+  const messages: string[] = [];
+  for (const part of lines.flatMap((line) => splitText(line))) {
+    const last = messages.at(-1);
+    if (last !== undefined && last.length + 1 + part.length <= TELEGRAM_TEXT_LIMIT) messages[messages.length - 1] = `${last}\n${part}`;
+    else messages.push(part);
+  }
+  return messages;
 }
 
 async function askApproval(ctx: Context, deps: ReviewDeps, actor: Actor, accountId: string, id: string) {

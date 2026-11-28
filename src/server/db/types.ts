@@ -268,6 +268,13 @@ export interface TravelRouteStopsTable {
   listing_id: string;
 }
 
+// F043: lugares recomendados por una versión de una ficha de prestador, en orden. Solo se cambian en un borrador.
+export interface ListingVersionRecommendationsTable {
+  version_id: string;
+  position: number;
+  recommended_listing_id: string;
+}
+
 export interface Database {
   privacy_notice_versions: PrivacyNoticeVersionsTable;
   accounts: AccountsTable;
@@ -291,6 +298,7 @@ export interface Database {
   listing_versions: ListingVersionsTable;
   listing_status_events: ListingStatusEventsTable;
   listing_photos: ListingPhotosTable;
+  listing_version_recommendations: ListingVersionRecommendationsTable;
   photo_uploads: PhotoUploadsTable;
   travel_routes: TravelRoutesTable;
   travel_route_stops: TravelRouteStopsTable;

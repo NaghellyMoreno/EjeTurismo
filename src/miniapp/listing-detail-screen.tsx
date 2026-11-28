@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { formatCoordinates } from "@/lib/coordinate-rules";
+import { placeLabel } from "@/lib/recommendation-rules";
 import type { components } from "@/shared/api/schema";
-import { coordinateTexts, listingEditTexts as edit, listingReviewTexts as review, listingTexts as t, miniappTexts } from "./texts";
+import { coordinateTexts, listingEditTexts as edit, listingReviewTexts as review, listingTexts as t, miniappTexts, recommendationTexts } from "./texts";
 import { photoTexts } from "@/lib/photo-texts";
 import { useProviderSession } from "./use-provider-session";
 
@@ -38,22 +39,34 @@ export function ListingDetailScreen({ id }: { id: string }) {
   // La versión de trabajo (borrador, pendiente o rechazada) y, aparte, la publicada (F015: ambas conviven en una edición).
   const working = loaded.kind === "ready" ? loaded.listing.working : null;
   const published = loaded.kind === "ready" ? loaded.listing.published : null;
-  const fieldsOf = (version: NonNullable<typeof working>, prefix: string): [string, string, string | null | undefined][] => [
+  // F043: los lugares de la versión en su orden.
+  const recommendationsOf = ({ content }: NonNullable<typeof working>): ReactNode =>
+    content.recommendations ? (
+      <ol>
+        {content.recommendations.map(({ place }) => (
+          <li key={place.id}>{placeLabel(place)}</li>
+        ))}
+      </ol>
+    ) : (
+      recommendationTexts.none
+    );
+  const fieldsOf = (version: NonNullable<typeof working>, prefix: string): [string, string, ReactNode][] => [
     [`${prefix}-name`, t.form.nameLabel, version.content.name],
     [`${prefix}-municipality`, t.form.municipalityLabel, version.content.municipality.name],
     [`${prefix}-category`, t.form.categoryLabel, version.content.category?.name],
     ...(version.content.experienceType === undefined
-      ? ([[`${prefix}-establishment-type`, t.form.establishmentTypeLabel, version.content.establishmentType?.name]] as [string, string, string | null | undefined][])
+      ? ([[`${prefix}-establishment-type`, t.form.establishmentTypeLabel, version.content.establishmentType?.name]] as [string, string, ReactNode][])
       : []),
     ...(version.content.experienceType !== undefined
-      ? ([[`${prefix}-experience-type`, t.form.experienceTypeLabel, version.content.experienceType?.name]] as [string, string, string | null | undefined][])
+      ? ([[`${prefix}-experience-type`, t.form.experienceTypeLabel, version.content.experienceType?.name]] as [string, string, ReactNode][])
       : []),
     [`${prefix}-description`, t.form.descriptionLabel, version.content.description],
     [`${prefix}-schedule`, t.form.scheduleLabel, version.content.schedule],
     [`${prefix}-contact`, t.form.contactLabel, version.content.contact],
     [`${prefix}-maps-url`, t.form.mapsUrlLabel, version.content.mapsUrl],
     [`${prefix}-coordinates`, coordinateTexts.detailLabel, version.content.coordinates ? formatCoordinates(version.content.coordinates) : coordinateTexts.none],
-    ...(version.content.guidesInfo !== undefined ? ([[`${prefix}-guides-info`, t.form.guidesInfoLabel, version.content.guidesInfo]] as [string, string, string | null | undefined][]) : []),
+    ...(version.content.guidesInfo !== undefined ? ([[`${prefix}-guides-info`, t.form.guidesInfoLabel, version.content.guidesInfo]] as [string, string, ReactNode][]) : []),
+    [`${prefix}-recommendations`, recommendationTexts.detailLabel, recommendationsOf(version)],
   ];
   const blocks = [
     working && { testId: "listing-working", title: t.detail.workingVersion, fields: fieldsOf(working, "listing") },

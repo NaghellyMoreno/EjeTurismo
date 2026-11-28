@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { placeLabel } from "@/lib/recommendation-rules";
 import { checkTravelRouteText, TRAVEL_ROUTE_ERRORS, TRAVEL_ROUTE_LIMITS } from "@/lib/travel-route-rules";
 import { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { allPages, codeOf, PAGE_SIZE, RequestFailure } from "./all-pages";
 import { useBackHandler } from "./shell";
 import { miniappTexts, travelRouteTexts as t } from "./texts";
 
@@ -31,8 +33,6 @@ interface Errors {
 
 const emptyDraft: Draft = { id: null, name: "", description: "", municipalityId: "", stops: [] };
 const noErrors: Errors = { byStop: {} };
-const placeLabel = (place: Place) => `${place.name} · ${place.municipality.name}`;
-const PAGE_SIZE = 50;
 
 type Access = "loading" | "ready" | "session-error" | "forbidden" | "load-error";
 type Step = "list" | "form" | "confirm";
@@ -41,25 +41,6 @@ type Notice = { kind: "message" | "error"; text: string } | null;
 interface TelegramWebApp {
   initData?: string;
   ready?: () => void;
-}
-
-class RequestFailure {
-  constructor(
-    readonly status: number,
-    readonly code?: string,
-  ) {}
-}
-const codeOf = (error: unknown): string | undefined => (error as { code?: string } | undefined)?.code;
-
-// Las rutas y las fichas publicadas llegan por páginas; la pantalla las pide todas (D-249, P1 y P8).
-async function allPages<T>(get: (page: number) => Promise<{ data?: { items: T[]; total: number }; error?: unknown; response: Response }>): Promise<T[]> {
-  const items: T[] = [];
-  for (let page = 1; ; page++) {
-    const { data, error, response } = await get(page);
-    if (!data) throw new RequestFailure(response.status, codeOf(error));
-    items.push(...data.items);
-    if (data.items.length === 0 || items.length >= data.total) return items;
-  }
 }
 
 const loadRoutes = (api: Api) =>

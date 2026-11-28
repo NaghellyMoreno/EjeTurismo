@@ -209,10 +209,12 @@ describe("criterio 5: valores rechazados, reunidos con los demás errores y sin 
     await expectProblem(() => api.set(PEOPLE.admin, listingId, { ...setBody(B), latitude: 1 }), [{ field: "latitude", code: "unknown_field", message: "Este dato no se reconoce." }]);
   });
 
-  it("recommendedListingIds sigue siendo un campo desconocido (fuera de alcance)", async () => {
-    const unknown = [{ field: "recommendedListingIds", code: "unknown_field", message: "Este dato no se reconoce." }];
-    await expectProblem(() => api.create(PEOPLE.admin, createBody("attraction", { recommendedListingIds: [] })), unknown);
-    await expectProblem(() => api.create(PEOPLE.provider, createBody("establishment", { recommendedListingIds: [] })), unknown);
+  // D-262 (fila 5): desde F043 el atractivo rechaza la clave y el establecimiento la admite.
+  it("recommendedListingIds no se admite en un atractivo; un establecimiento con la lista vacía se crea sin recomendaciones (F043)", async () => {
+    const notAllowed = [{ field: "recommendedListingIds", code: "not_allowed", message: "Este dato no corresponde a un atractivo." }];
+    await expectProblem(() => api.create(PEOPLE.admin, createBody("attraction", { recommendedListingIds: [] })), notAllowed);
+    const created = await ok(await api.create(PEOPLE.provider, createBody("establishment", { recommendedListingIds: [] })), 201, "ManagedListing");
+    expect(created.working.content).not.toHaveProperty("recommendations");
   });
 });
 
