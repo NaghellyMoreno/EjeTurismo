@@ -48,6 +48,20 @@ export function useBackHandler(active: boolean, handler: BackHandler) {
 
 const webApp = (): TelegramWebApp | undefined => (window as unknown as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
 
+// Posición de la entrada de historial actual entre las pantallas de la Mini App: 0 es aquella con la que se abrió.
+// `history.length` no sirve para saberlo porque no disminuye al retroceder.
+const DEPTH = "ejeDepth";
+const historyDepth = (): number => (window.history.state as { [DEPTH]?: number } | null)?.[DEPTH] ?? 0;
+
+// Anota la posición en cada entrada que se agrega o se reemplaza. Va sobre el historial del navegador porque el enrutador
+// reescribe el estado de las entradas. Aplicarlo dos veces no cambia el resultado.
+function trackHistoryDepth() {
+  for (const [method, step] of [["pushState", 1], ["replaceState", 0]] as const) {
+    const original = window.history[method].bind(window.history);
+    window.history[method] = (state, unused, url) => original({ ...state, [DEPTH]: historyDepth() + step }, unused, url);
+  }
+}
+
 type Tab = { href: string; label: string; icon: typeof House; special?: boolean };
 
 // Pestañas según el rol que informa `getMe`; el administrador prevalece sobre el prestador (D-116).
@@ -70,12 +84,7 @@ export function MiniAppShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const handlers = useRef<BackHandler[]>([]);
   const [handlerCount, setHandlerCount] = useState(0);
-  // Entradas de historial que ya existían al abrir la Mini App: volver solo retrocede entre sus pantallas.
-  const entryLength = useRef(0);
-
-  useEffect(() => {
-    entryLength.current = window.history.length;
-  }, []);
+  useEffect(() => trackHistoryDepth(), []);
 
   useEffect(() => {
     const initData = webApp()?.initData ?? "";
@@ -105,8 +114,9 @@ export function MiniAppShell({ children }: { children: ReactNode }) {
   const goBack = useCallback(() => {
     const top = handlers.current[handlers.current.length - 1];
     if (top?.()) return;
-    // Abierta directamente en una pantalla (por ejemplo, el mapa desde el bot), volver lleva al inicio (F047).
-    if (window.history.length > entryLength.current) router.back();
+    // Volver solo retrocede entre pantallas de la Mini App: en la primera (por ejemplo, el mapa abierto desde el bot) lleva
+    // al inicio (F047).
+    if (historyDepth() > 0) router.back();
     else router.push("/");
   }, [router]);
 

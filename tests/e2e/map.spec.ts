@@ -259,6 +259,66 @@ for (const [label, userId] of [["sin rol", PEOPLE.visitor], ["prestador", PEOPLE
   });
 }
 
+// Pulsa volver y espera a llegar a `path`.
+async function backTo(page: Page, path: string) {
+  await telegramBack(page);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+}
+
+for (const [label, userId, tab, path] of [
+  ["sin rol", PEOPLE.visitor, "Cuenta", "/cuenta"],
+  ["sin rol", PEOPLE.visitor, "Inicio", "/"],
+  ["prestador", PEOPLE.provider, "Fichas", "/fichas"],
+  ["administrador", PEOPLE.admin, "Catálogos", "/catalogos"],
+] as const) {
+  test(`5: con /mapa abierta directamente (${label}), tras ir a "${tab}" y volver, volver lleva al inicio`, async ({ page }) => {
+    await intercept(page);
+    await open(page, userId);
+    await ready(page);
+    await nav(page).getByRole("link", { name: tab, exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+    await backTo(page, "/mapa");
+    await ready(page);
+    await backTo(page, "/");
+    await expect(page.getByTestId("miniapp-home")).toBeVisible();
+  });
+}
+
+test("5: volver deshace cada pantalla de la Mini App y en la primera lleva al inicio, no a la página anterior", async ({ page }) => {
+  await intercept(page);
+  await page.goto("about:blank"); // página anterior a la Mini App en la misma pestaña
+  await open(page);
+  await ready(page);
+  const tab = (name: string) => nav(page).getByRole("link", { name, exact: true });
+  await tab("Mapa").click(); // la pestaña activa no agrega una entrada
+  await page.waitForTimeout(500);
+  await tab("Cuenta").click();
+  await expect(page.getByTestId("account-title")).toBeVisible();
+  await tab("Mapa").click();
+  await ready(page);
+  await backTo(page, "/cuenta");
+  await expect(page.getByTestId("account-title")).toBeVisible();
+  await backTo(page, "/mapa");
+  await ready(page);
+  await backTo(page, "/");
+  await expect(page.getByTestId("miniapp-home")).toBeVisible();
+});
+
+test("5: tras el atrás del navegador hasta la primera pantalla, también después de recargarla, volver lleva al inicio", async ({ page }) => {
+  await intercept(page);
+  await page.goto("about:blank");
+  await open(page);
+  await ready(page);
+  await nav(page).getByRole("link", { name: "Cuenta", exact: true }).click();
+  await expect(page.getByTestId("account-title")).toBeVisible();
+  await page.goBack();
+  await ready(page);
+  await page.reload();
+  await ready(page);
+  await backTo(page, "/");
+  await expect(page.getByTestId("miniapp-home")).toBeVisible();
+});
+
 // ---- Pasos 2 a 4: marcadores y encuadre (criterios 8, 9, 10, 12 y 14) ------------------------------------------
 
 test("8: tres fichas publicadas, tres marcadores con su nombre y el ícono propio", async ({ page, baseURL }) => {
@@ -682,6 +742,63 @@ test("20b: el aviso se quita solo cuando una vista posterior carga sin fallos", 
   await button(page, T.zoomIn).click();
   await expect.poll(() => calls.tiles().length).toBeGreaterThan(before);
   await expect(page.getByText(T.tiles)).toHaveCount(0);
+});
+
+// Arrastra el mapa desde su centro.
+async function drag(page: Page, dx: number, dy = 0) {
+  const view = await box(map(page));
+  const [x, y] = [view.x + view.width / 2, view.y + view.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.waitForTimeout(250); // sin inercia
+  await page.mouse.up();
+}
+
+test("20c: arrastrar sin que la vista pida imágenes no aplaza el aviso", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await intercept(page, tilesHang);
+  const calls = requests(page);
+  let start = 0;
+  page.on("request", (r) => void (TILE.test(r.url()) && (start ||= Date.now())));
+  await open(page);
+  await expect(nav(page)).toBeVisible();
+  await expect.poll(() => start).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const asked = calls.tiles().length;
+  // Hacia el lado de la vista que tiene margen dentro de sus imágenes, y de regreso.
+  for (const [at, dx] of [[4000, -12], [8000, 12]] as const) {
+    await page.waitForTimeout(Math.max(0, at - (Date.now() - start)));
+    await drag(page, dx);
+  }
+  expect(calls.tiles().length, "los arrastres cortos no piden imágenes").toBe(asked);
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+  await expect(tilesAlert(page)).toBeVisible({ timeout: Math.max(1, 12_000 - (Date.now() - start)) });
+});
+
+test("20b: restablecido el servicio, el aviso se quita al cargar la vista aunque queden imágenes antiguas sin respuesta", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  const tiles = await intercept(page, tilesHang);
+  const calls = requests(page);
+  await open(page);
+  await expect(nav(page)).toBeVisible();
+  await expect(tilesAlert(page)).toBeVisible({ timeout: 13_000 });
+  tiles.handler = tilesOk;
+
+  // Vista posterior que todavía muestra imágenes sin respuesta: el aviso sigue.
+  let before = calls.tiles().length;
+  await drag(page, 150);
+  await expect.poll(() => calls.tiles().length).toBeGreaterThan(before);
+  await page.waitForTimeout(1500);
+  await expect(tilesAlert(page)).toBeVisible();
+
+  // Vista posterior en la que todo lo visible carga; las antiguas siguen pendientes fuera de ella.
+  before = calls.tiles().length;
+  await drag(page, 190);
+  await drag(page, 190);
+  await expect.poll(() => calls.tiles().length).toBeGreaterThan(before);
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+  expect(await page.locator("img.leaflet-tile:not(.leaflet-tile-loaded)").count(), "quedan imágenes antiguas pendientes").toBeGreaterThan(0);
 });
 
 for (const [label, userId, account, tab, expected] of [

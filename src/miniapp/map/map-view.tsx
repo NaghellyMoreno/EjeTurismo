@@ -78,37 +78,46 @@ export default function MapView({ markers }: { markers: Marker[] }) {
       attribution: externalLink(COPYRIGHT_URL, t.attribution).outerHTML,
     });
     // Aviso de las imágenes (D-268, P5): aparece si falla alguna o si pasa el plazo sin que cargue ninguna, y se quita cuando
-    // una vista posterior termina de cargar sin fallos: ni en esa carga ni en imágenes anteriores que sigan a la vista.
+    // una vista posterior termina de cargar sin fallos: ninguno en ella y todo lo visible cargado. Las imágenes que sigan sin
+    // respuesta fuera de la vista no la retienen.
     let timer: ReturnType<typeof setTimeout> | undefined;
     let viewFailed = false;
-    const failed = new Map<HTMLElement, number>(); // imagen fallida y su zoom
-    const wait = () => {
+    let moving = false;
+    const unloaded = new Map<HTMLElement, number>(); // imagen pedida sin cargar (pendiente o fallida) y su zoom
+    const clearIfLoaded = () => {
+      if (moving || viewFailed) return;
+      const view = element.getBoundingClientRect();
+      const missing = [...unloaded].some(([tile, zoom]) => zoom === map.getZoom() && overlaps(tile.getBoundingClientRect(), view));
+      if (!missing) setImagesFailed(false);
+    };
+    // Una vista nueva empieza al mover o acercar. El cambio de tamaño que produce el aviso no lo es: por eso un fallo se
+    // recuerda aunque la imagen quede fuera.
+    map.on("movestart zoomstart", () => {
+      moving = true;
+      viewFailed = false;
+    });
+    // El plazo corre desde la última vez que se pidieron imágenes: mover el mapa sin pedir ninguna no lo aplaza.
+    tiles.on("tileloadstart", ({ tile, coords }) => {
+      unloaded.set(tile, coords.z);
       clearTimeout(timer);
       timer = setTimeout(() => setImagesFailed(true), IMAGES_TIMEOUT_MS);
-    };
-    // El aviso encoge el mapa y puede dejar fuera la imagen que falló; por eso no basta con mirar las visibles.
-    map.on("zoomstart", () => (viewFailed = false));
-    tiles.on("loading", () => {
-      viewFailed = false;
-      wait();
     });
-    tiles.on("tileload", () => clearTimeout(timer));
-    tiles.on("tileerror", ({ tile, coords }) => {
+    tiles.on("tileload", ({ tile }) => {
+      unloaded.delete(tile);
+      clearTimeout(timer);
+      clearIfLoaded();
+    });
+    tiles.on("tileerror", () => {
       viewFailed = true;
-      failed.set(tile, coords.z);
       setImagesFailed(true);
     });
-    tiles.on("tileunload", ({ tile }) => void failed.delete(tile));
-    tiles.on("load", () => {
-      clearTimeout(timer);
-      const view = element.getBoundingClientRect();
-      const visible = [...failed].some(([tile, zoom]) => zoom === map.getZoom() && overlaps(tile.getBoundingClientRect(), view));
-      if (!viewFailed && !visible) setImagesFailed(false);
-    });
+    tiles.on("tileunload", ({ tile }) => void unloaded.delete(tile));
+    tiles.on("tileabort", ({ tile }) => void unloaded.delete(tile)); // descartada al cambiar de zoom
     tiles.addTo(map);
-    // Una vista nueva mientras aún se carga la anterior reinicia el plazo.
+    // Se registra después de la capa, que en este evento pide las imágenes que le faltan a la vista.
     map.on("moveend", () => {
-      if (tiles.isLoading()) wait();
+      moving = false;
+      clearIfLoaded();
     });
 
     const icon = L.icon({ iconUrl: "/map-marker.svg", iconSize: [32, 40], iconAnchor: [16, 40], popupAnchor: [0, -36] });
