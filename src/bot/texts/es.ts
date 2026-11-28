@@ -44,6 +44,16 @@ export const es = {
     experienceEmpty: (type: string, municipality: string) => `Todavía no hay rutas ni experiencias publicadas de tipo ${type} en ${municipality}.`,
     noExperienceTypes: "Todavía no hay tipos de experiencia disponibles.",
   },
+  // B22 (F042): rutas viajeras. Textos aprobados en D-260; el botón va en B02 y B15.
+  travelRoutes: {
+    button: "Rutas viajeras",
+    listHeader: "Rutas viajeras:",
+    empty: "Todavía no hay rutas viajeras.",
+    stopsHeader: "Paradas:",
+    stop: (number: number, name: string) => `${number}. ${name}`,
+    backToRoute: "Volver a la ruta",
+    noStops: "Esta ruta no tiene paradas disponibles.",
+  },
   // B04, B05 y B21 mínimo del registro de prestador. Textos aprobados en D-079; ninguno incluye el número ni lo escrito por la persona.
   provider: {
     askType: "Para registrarte como prestador, elige tu tipo de documento de identidad.",

@@ -13,7 +13,30 @@ export function unpack(text: string): string | null {
   return UUID.test(uuid) && pack(uuid) === text ? uuid : null;
 }
 
-// B19 (F030): "Solicitar información" desde B16. Usa el prefijo `exp:` de la exploración (exp:r:), por ser un botón del detalle B16. Lleva la ficha y lo que sigue al último ":" del "Volver" de B16 (`exp:b:<ficha>:<origen><página>`),
+// Última página que se acepta en un `callback_data` de la exploración.
+export const MAX_PAGE = 100000;
+export const parsePage = (text: string): number | null => (/^[1-9][0-9]{0,5}$/.test(text) && Number(text) <= MAX_PAGE ? Number(text) : null);
+
+// B22 (F042): rutas viajeras. `exp:vl:<página>` lista las rutas y `exp:vr:<ruta>:<página>` muestra una; la página es la de la
+// lista, para poder volver a ella.
+export const ROUTE_LIST = "exp:vl:";
+export const ROUTE_VIEW = "exp:vr:";
+export const routeListData = (page: number) => `${ROUTE_LIST}${page}`;
+export const routeViewData = (routeId: string, page: number) => `${ROUTE_VIEW}${pack(routeId)}:${page}`;
+// "Rutas viajeras" en B02 y B15: primera página.
+export const ROUTES_START = routeListData(1);
+
+// Origen de un detalle B16 abierto desde una ruta (exp:d:<ficha>:v<ruta><página>). Va sin ":" porque la solicitud (B19)
+// conserva lo que sigue al último ":". La ruta empaquetada mide 22 caracteres, así que no se confunde con la página.
+export const routeOrigin = (routeId: string, page: number) => `v${pack(routeId)}${page}`;
+export function parseRouteOrigin(text: string): { routeId: string; page: number } | null {
+  if (!text.startsWith("v")) return null;
+  const routeId = unpack(text.slice(1, 23));
+  const page = parsePage(text.slice(23));
+  return routeId && page ? { routeId, page } : null;
+}
+
+// B19 (F030): "Solicitar información" desde B16. Usa el prefijo `exp:` de la exploración (exp:r:), por ser un botón del detalle B16. Lleva la ficha y lo que sigue al último ":" del detalle de B16 (`<origen><página>` o `v<ruta><página>`),
 // para que cancelar regrese al mismo detalle.
 export const REQUEST_PREFIX = "ir:";
 export const REQUEST_START = "exp:r:";

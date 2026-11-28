@@ -26,6 +26,7 @@ import type { AccountContext, Db } from "@/server/services";
 import { adminKeyboard, handleAdminCallback, isAdminCallback } from "../admin";
 import { handleAuthorizeUpdate, isAuthCallback, isAuthorizeAdminSession } from "./authorize-admin";
 import { EXPLORE_START, handleExploreCallback, isExploreCallback } from "../explore";
+import { ROUTES_START } from "../callback-ids";
 import { isCancelCommand, SessionConflictError } from "../common";
 import { handleInformationRequestUpdate, isInformationRequestCallback } from "../information-request";
 import { handleProviderRequestsUpdate, isProviderRequestsCallback, isRequestsCommand, MY_REQUESTS } from "../provider-requests";
@@ -97,14 +98,15 @@ const confirmKeyboard = () => new InlineKeyboard().text(es.provider.confirmButto
 const canRegister = (info: AccountContext) =>
   info.roles.length === 0 && !info.isPrincipalAdmin && (info.registrationStatus === null || info.registrationStatus === "rejected");
 
-const exploreRow = (keyboard = new InlineKeyboard()) => keyboard.text(es.menu.exploreButton, EXPLORE_START).row();
+// Opciones de visitante de B02: "Explorar" y, justo después, "Rutas viajeras" (F042).
+const exploreRow = (keyboard = new InlineKeyboard()) => keyboard.text(es.menu.exploreButton, EXPLORE_START).row().text(es.travelRoutes.button, ROUTES_START).row();
 
 const isAdmin = (info: AccountContext) => info.isPrincipalAdmin || info.roles.includes("admin");
 
 async function showMenu(ctx: Context, info: AccountContext) {
   // B06 mínimo (D-091, D-102): el administrador ve "Registros pendientes" y "Autorizar administrador"; el menú completo es de F005 y siguientes.
   if (isAdmin(info)) return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(adminKeyboard())));
-  // B02 del prestador: Mis fichas, Mis solicitudes, Explorar y revocar; sin el aviso provisional de F003 (D-204).
+  // B02 del prestador: Mis fichas, Mis solicitudes, Explorar, Rutas viajeras y revocar; sin el aviso provisional de F003 (D-204).
   if (info.roles.includes("provider")) {
     return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(new InlineKeyboard().text(es.menu.myListings, MY_LISTINGS).row().text(es.providerRequests.menuButton, MY_REQUESTS).row())));
   }

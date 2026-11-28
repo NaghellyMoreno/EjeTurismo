@@ -4,10 +4,11 @@ import type { Config } from "@/server/config";
 import { AppError } from "@/server/errors";
 import { getPublishedListing, listCatalog, listMunicipalities, listPublishedListings } from "@/server/services";
 import type { Db } from "@/server/services";
-import { pack, unpack } from "./callback-ids";
+import { MAX_PAGE, pack, parsePage, parseRouteOrigin, ROUTE_LIST, ROUTE_VIEW, ROUTES_START, unpack } from "./callback-ids";
 import { showListingDetail } from "./listing-detail";
 import { send } from "./send";
 import { es } from "./texts/es";
+import { showRoute, showRouteList } from "./travel-routes";
 
 // B15 (F022): municipios -> categorías -> fichas publicadas. Sin estado: el municipio, la categoría y la página viajan en el
 // `callback_data` (máximo 64 bytes), con cada UUID en base64url (22 caracteres). Solo identifica la acción; nunca autoriza (ADR 0006).
@@ -31,7 +32,6 @@ const EXPERIENCE_PAGE = "e";
 
 // Fichas por página (P4, D-164).
 export const EXPLORE_PAGE_SIZE = 10;
-const MAX_PAGE = 100000;
 
 export interface ExploreDeps {
   db: () => Db;
@@ -48,12 +48,25 @@ type Parsed = { action: "municipalities" } | { action: "categories"; municipalit
   | { action: "detail"; listingId: string; page: number; origin: Origin }
   | { action: "back"; listingId: string; page: number; origin: Origin }
   | { action: "experienceTypes"; municipalityId: string } | { action: "experienceList"; municipalityId: string; experienceTypeId: string; page: number }
-  | { action: "gastroMunicipalities" } | { action: "gastroList"; municipalityId: string; page: number };
+  | { action: "gastroMunicipalities" } | { action: "gastroList"; municipalityId: string; page: number }
+  // B22 (F042): lista de rutas viajeras, una ruta y el detalle de una de sus paradas.
+  | { action: "routeList"; page: number } | { action: "route"; routeId: string; page: number } | { action: "routeStop"; listingId: string; origin: string };
 
 export function parseExploreCallback(data: string): Parsed | null {
   if (Buffer.byteLength(data) > 64) return null;
   if (data === EXPLORE_START) return { action: "municipalities" };
   if (data === GASTRO_START) return { action: "gastroMunicipalities" };
+  if (data.startsWith(ROUTE_LIST)) {
+    const page = parsePage(data.slice(ROUTE_LIST.length));
+    return page ? { action: "routeList", page } : null;
+  }
+  if (data.startsWith(ROUTE_VIEW)) {
+    const parts = data.slice(ROUTE_VIEW.length).split(":");
+    if (parts.length !== 2) return null;
+    const routeId = unpack(parts[0]);
+    const page = parsePage(parts[1]);
+    return routeId && page ? { action: "route", routeId, page } : null;
+  }
   if (data.startsWith(GASTRO_LIST)) {
     const parts = data.slice(GASTRO_LIST.length).split(":");
     if (parts.length !== 2 || !/^[1-9][0-9]{0,5}$/.test(parts[1])) return null;
@@ -88,6 +101,11 @@ export function parseExploreCallback(data: string): Parsed | null {
   for (const [prefix, action] of [[DETAIL, "detail"], [BACK, "back"]] as const) {
     if (!data.startsWith(prefix)) continue;
     const parts = data.slice(prefix.length).split(":");
+    // Una parada solo se abre (`exp:d:`); su regreso es el `callback_data` de la ruta.
+    if (action === "detail" && parts.length === 2 && parseRouteOrigin(parts[1])) {
+      const listingId = unpack(parts[0]);
+      return listingId ? { action: "routeStop", listingId, origin: parts[1] } : null;
+    }
     const origin: Origin = parts[1]?.startsWith(GASTRO_PAGE) ? GASTRO_PAGE : parts[1]?.startsWith(EXPERIENCE_PAGE) ? EXPERIENCE_PAGE : "";
     const pageText = origin ? parts[1].slice(1) : parts[1];
     if (parts.length !== 2 || !/^[1-9][0-9]{0,5}$/.test(pageText)) return null;
@@ -105,7 +123,8 @@ async function showMunicipalities(ctx: Context, deps: ExploreDeps, actor: Actor)
   if (municipalities.length === 0) return void (await send(ctx, es.explore.noMunicipalities));
   const keyboard = new InlineKeyboard();
   for (const municipality of municipalities) keyboard.text(municipality.name, `${CATEGORIES}${pack(municipality.id)}`).row();
-  keyboard.text(es.explore.gastronomicButton, GASTRO_START);
+  keyboard.text(es.explore.gastronomicButton, GASTRO_START).row();
+  keyboard.text(es.travelRoutes.button, ROUTES_START);
   await send(ctx, es.explore.chooseMunicipality, keyboard);
 }
 
@@ -197,21 +216,32 @@ async function showList(ctx: Context, deps: ExploreDeps, actor: Actor, municipal
 }
 
 // B16 (F023): solo se abre una ficha con versión publicada; cualquier otra cosa (inexistente, borrador, pendiente, rechazada) es "stale".
+async function loadDetail(ctx: Context, deps: ExploreDeps, actor: Actor, listingId: string) {
+  try {
+    return await getPublishedListing(deps.db(), actor, listingId, deps.now?.() ?? new Date());
+  } catch (error) {
+    if (!(error instanceof AppError && error.code === "not_found")) throw error;
+    await stale(ctx);
+    return null;
+  }
+}
+
+// Parada de una ruta viajera (F042): no se comprueba que la ficha siga en la ruta (D-260, P8; ADR 0006).
+async function showRouteStop(ctx: Context, deps: ExploreDeps, actor: Actor, listingId: string, origin: string) {
+  const detail = await loadDetail(ctx, deps, actor, listingId);
+  if (detail) await showListingDetail(ctx, detail, origin);
+}
+
 // "Volver" toma el municipio y la categoría de la ficha publicada y la página del `callback_data`.
 async function showDetail(ctx: Context, deps: ExploreDeps, actor: Actor, listingId: string, page: number, back: boolean, origin: Origin) {
-  let detail;
-  try {
-    detail = await getPublishedListing(deps.db(), actor, listingId, deps.now?.() ?? new Date());
-  } catch (error) {
-    if (error instanceof AppError && error.code === "not_found") return void (await stale(ctx));
-    throw error;
-  }
+  const detail = await loadDetail(ctx, deps, actor, listingId);
+  if (!detail) return;
   if (back && origin === GASTRO_PAGE) return showGastroList(ctx, deps, actor, detail.municipality.id, page);
   if (back && origin === EXPERIENCE_PAGE && detail.kind === "route_experience" && detail.experienceType) {
     return showExperienceList(ctx, deps, actor, detail.municipality.id, detail.experienceType.id, page);
   }
   if (back) return showList(ctx, deps, actor, detail.municipality.id, detail.category.id, page);
-  await showListingDetail(ctx, detail, `${BACK}${pack(listingId)}:${origin}${page}`);
+  await showListingDetail(ctx, detail, `${origin}${page}`);
 }
 
 // El llamador ya comprobó que la cuenta tiene el aviso vigente; los servicios lo vuelven a verificar con el actor.
@@ -222,6 +252,9 @@ export async function handleExploreCallback(ctx: Context, deps: ExploreDeps, act
   if (parsed.action === "categories") return showCategories(ctx, deps, actor, parsed.municipalityId);
   if (parsed.action === "gastroMunicipalities") return showGastroMunicipalities(ctx, deps, actor);
   if (parsed.action === "gastroList") return showGastroList(ctx, deps, actor, parsed.municipalityId, parsed.page);
+  if (parsed.action === "routeList") return void ((await showRouteList(ctx, deps.db(), actor, parsed.page, EXPLORE_START)) || (await stale(ctx)));
+  if (parsed.action === "route") return void ((await showRoute(ctx, deps.db(), actor, parsed.routeId, parsed.page)) || (await stale(ctx)));
+  if (parsed.action === "routeStop") return showRouteStop(ctx, deps, actor, parsed.listingId, parsed.origin);
   if (parsed.action === "experienceTypes") return showExperienceTypes(ctx, deps, actor, parsed.municipalityId);
   if (parsed.action === "experienceList") return showExperienceList(ctx, deps, actor, parsed.municipalityId, parsed.experienceTypeId, parsed.page);
   if (parsed.action === "detail") return showDetail(ctx, deps, actor, parsed.listingId, parsed.page, false, parsed.origin);

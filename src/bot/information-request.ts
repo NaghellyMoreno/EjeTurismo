@@ -7,7 +7,7 @@ import { logError } from "@/server/observability/logger";
 import { scheduleDelivery } from "@/server/notifications";
 import { claimBotSession, clearBotSession, createInformationRequest, getPublishedListing, loadBotSession, saveBotSession } from "@/server/services";
 import type { Db } from "@/server/services";
-import { pack, REQUEST_PREFIX, REQUEST_START, unpack } from "./callback-ids";
+import { parseRouteOrigin, REQUEST_PREFIX, REQUEST_START, unpack } from "./callback-ids";
 import { isCancelCommand, SessionConflictError } from "./common";
 import { showListingDetail } from "./listing-detail";
 import { send } from "./send";
@@ -29,7 +29,7 @@ interface Session {
   step: Step;
   listingId: string;
   listingName: string;
-  // Lo que sigue al último ":" del "Volver" de B16 (`<origen><página>`); permite regresar al mismo detalle al cancelar.
+  // Lo que sigue al último ":" del detalle de B16 (`<origen><página>` o `v<ruta><página>`); permite regresar al mismo detalle al cancelar.
   backSuffix: string;
   draft: { name?: string; date?: string; partySize?: number; message?: string };
   startedAt: string;
@@ -46,6 +46,7 @@ export const isInformationRequestCallback = (data: string | undefined): data is 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SUFFIX = /^[ge]?[1-9][0-9]{0,5}$/;
+const isSuffix = (text: string) => SUFFIX.test(text) || parseRouteOrigin(text) !== null;
 
 // Sesión de este formulario con forma válida; cualquier otra cosa (otro formulario, datos forjados) es nula.
 function parseSession(data: unknown): Session | null {
@@ -53,7 +54,7 @@ function parseSession(data: unknown): Session | null {
   const raw = data as Partial<Session>;
   if (raw.form !== FORM || !STEPS.includes(raw.step as Step)) return null;
   if (typeof raw.listingId !== "string" || !UUID.test(raw.listingId) || typeof raw.listingName !== "string") return null;
-  if (typeof raw.backSuffix !== "string" || !SUFFIX.test(raw.backSuffix) || !raw.draft || typeof raw.draft !== "object") return null;
+  if (typeof raw.backSuffix !== "string" || !isSuffix(raw.backSuffix) || !raw.draft || typeof raw.draft !== "object") return null;
   return raw as Session;
 }
 
@@ -103,7 +104,7 @@ const showStep = (ctx: Context, session: Session) => {
 async function showListing(ctx: Context, deps: InformationRequestDeps, actor: Actor, session: Session) {
   try {
     const detail = await getPublishedListing(deps.db(), actor, session.listingId, deps.now());
-    await showListingDetail(ctx, detail, `exp:b:${pack(session.listingId)}:${session.backSuffix}`);
+    await showListingDetail(ctx, detail, session.backSuffix);
   } catch (error) {
     if (!(error instanceof AppError && error.code === "not_found")) throw error;
     await send(ctx, es.explore.stale);
@@ -140,7 +141,7 @@ export async function handleInformationRequestUpdate(ctx: Context, deps: Informa
 
   if (callback.startsWith(REQUEST_START)) {
     const parts = callback.slice(REQUEST_START.length).split(":");
-    const listingId = parts.length === 2 && SUFFIX.test(parts[1]) ? unpack(parts[0]) : null;
+    const listingId = parts.length === 2 && isSuffix(parts[1]) ? unpack(parts[0]) : null;
     if (!listingId) return reply(ctx, t.expired);
     return start(ctx, deps, actor, listingId, parts[1], save);
   }

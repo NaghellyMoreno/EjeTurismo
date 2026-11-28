@@ -2,7 +2,7 @@ import { type Context, GrammyError, InputFile, InputMediaBuilder } from "grammy"
 import { buildListingDetailMessages } from "@/server/domain/listing-detail";
 import { logError } from "@/server/observability/logger";
 import { downloadPublishedPhoto, type PublicListingDetail } from "@/server/services";
-import { requestStartData } from "./callback-ids";
+import { pack, parseRouteOrigin, requestStartData, routeViewData } from "./callback-ids";
 import { buildLocationKeyboard } from "./location-keyboard";
 import { send } from "./send";
 import { es } from "./texts/es";
@@ -46,8 +46,11 @@ async function sendPhotos(ctx: Context, photos: Photo[]): Promise<boolean> {
   }
 }
 
-// B16 (F023): fotos y texto del detalle. `back` es el `callback_data` de "Volver"; los botones van solo en el último mensaje.
-export async function showListingDetail(ctx: Context, detail: PublicListingDetail, back: string): Promise<void> {
+// B16 (F023): fotos y texto del detalle. `origin` es la pantalla desde la que se abrió (`<origen><página>` o `v<ruta><página>`)
+// y decide el último botón: "Volver" o, desde una ruta viajera, "Volver a la ruta" (F042). Los botones van solo en el último mensaje.
+export async function showListingDetail(ctx: Context, detail: PublicListingDetail, origin: string): Promise<void> {
+  const back = `exp:b:${pack(detail.id)}:${origin}`;
+  const route = parseRouteOrigin(origin);
   if (!(await sendPhotos(ctx, detail.photos))) await send(ctx, es.listingDetail.photosUnavailable);
   const messages = buildListingDetailMessages(
     {
@@ -65,6 +68,7 @@ export async function showListingDetail(ctx: Context, detail: PublicListingDetai
   const keyboard = buildLocationKeyboard(detail.mapsUrl);
   // B19 (F030): solo las fichas que aceptan solicitudes (el backend lo calcula; también para el dueño, D-184).
   if (detail.acceptsRequests) keyboard.row().text(es.informationRequest.button, requestStartData(detail.id, back));
-  keyboard.row().text(es.explore.back, back);
+  if (route) keyboard.row().text(es.travelRoutes.backToRoute, routeViewData(route.routeId, route.page));
+  else keyboard.row().text(es.explore.back, back);
   for (const [index, text] of messages.entries()) await send(ctx, text, index === messages.length - 1 ? keyboard : undefined);
 }
