@@ -678,7 +678,7 @@
       "Enviar a revisión una ficha sin recomendaciones y verificar que se acepta (opcionales, Inferido)",
       "Con una cuenta de administrador, abrir el formulario de atractivo y verificar que no ofrece recomendaciones (Inferido)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F044",
