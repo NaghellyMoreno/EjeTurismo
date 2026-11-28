@@ -161,7 +161,8 @@ async function decide(db: Db, config: Config, actor: Actor, versionId: string, r
     if (version.status !== "pending") throw notPending();
 
     // P11 (D-029): la ficha de quien ya no es prestador no se publica ni avisa; sí se puede rechazar.
-    const hasOwner = version.kind === "establishment";
+    // Todo lo que no es atractivo tiene prestador dueño: establecimientos, rutas y experiencias (D-263).
+    const hasOwner = version.kind !== "attraction";
     const ownerActive = !hasOwner || (version.owner_telegram_id !== null && (await getActiveRoles(trx, String(version.owner_telegram_id))).includes("provider"));
     if (approve && !ownerActive) throw new OwnerRevokedError();
     // Edición de una ficha ya publicada (F015, P3): se consulta antes de reemplazar la publicada; solo cambia el texto del aviso.
