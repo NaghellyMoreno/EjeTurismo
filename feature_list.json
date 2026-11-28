@@ -658,7 +658,7 @@
       "Dejar una parada con una versión pendiente y verificar que el visitante ve la versión publicada (sección 3.3)",
       "Verificar que la opción \"Rutas viajeras\" es distinta de \"Rutas y experiencias\" de F024 y que esta sigue funcionando igual (Inferido)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F043",
