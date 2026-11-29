@@ -21,7 +21,8 @@ const config = [
     files: ["src/miniapp/**/*.{ts,tsx}"],
     rules: forbid({ path: "**/server/**", message: "La Mini App no importa código del servidor (ADR 0013)." }),
   },
-  { ignores: [".next/**", "node_modules/**", "src/shared/api/schema.d.ts", "next-env.d.ts"] },
+  // qa/evidencia/ no se versiona: guarda sondas de QA que no son código del proyecto (D-271).
+  { ignores: [".next/**", "node_modules/**", "src/shared/api/schema.d.ts", "next-env.d.ts", "qa/evidencia/**"] },
 ];
 
 export default config;
