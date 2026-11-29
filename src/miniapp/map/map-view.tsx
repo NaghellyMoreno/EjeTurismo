@@ -82,7 +82,7 @@ export default function MapView({ markers }: { markers: Marker[] }) {
     const images = new Map<HTMLElement, { coords: L.Coords; asked: number; loaded?: number; failed?: boolean }>();
     let turn = 0;
     let overdue = 0; // las imágenes pedidas hasta este turno ya cumplieron el plazo
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timers: ReturnType<typeof setTimeout>[] = [];
     let moving = false;
     // La vista es la zona que se ve sin el aviso. El aviso encoge el mapa sin mover su centro: si se juzgara el mapa encogido,
     // ponerlo dejaría fuera las imágenes que lo causaron.
@@ -98,30 +98,40 @@ export default function MapView({ markers }: { markers: Marker[] }) {
       const corner = L.point(x, y).scaleBy(size);
       return L.bounds(center.subtract(half), center.add(half)).overlaps(L.bounds(corner, corner.add(size)));
     };
+    // El píxel de margen de `inView` evita quitar y volver a poner el aviso, pero una imagen contigua que no asoma no se ve:
+    // para el plazo solo cuentan las que se ven de verdad.
+    const onScreen = (tile: HTMLElement) => {
+      const [view, image] = [element.getBoundingClientRect(), tile.getBoundingClientRect()];
+      return image.right > view.left && image.left < view.right && image.bottom > view.top && image.top < view.bottom;
+    };
     const review = () => {
-      const view = [...images.values()].filter(({ coords }) => inView(coords));
-      const pending = view.filter((image) => image.loaded === undefined);
+      const view = [...images].filter(([, { coords }]) => inView(coords));
+      const pending = view.filter(([, image]) => image.loaded === undefined);
       if (pending.length === 0) {
         // Durante un gesto la vista todavía no ha pedido todas sus imágenes.
         if (!moving) setImagesFailed(false);
         return;
       }
-      const asked = Math.max(...pending.map((image) => image.asked));
-      const silent = asked <= overdue && !view.some((image) => (image.loaded ?? 0) > asked);
-      if (silent || pending.some((image) => image.failed)) setImagesFailed(true);
+      const seen = view.filter(([tile]) => onScreen(tile)).map(([, image]) => image);
+      const waiting = seen.filter((image) => image.loaded === undefined);
+      const asked = Math.max(...waiting.map((image) => image.asked));
+      const silent = waiting.length > 0 && asked <= overdue && !seen.some((image) => (image.loaded ?? 0) > asked);
+      if (silent || pending.some(([, image]) => image.failed)) setImagesFailed(true);
     };
     map.on("movestart zoomstart", () => {
       moving = true;
     });
-    // El plazo corre desde la última vez que se pidieron imágenes: mover el mapa sin pedir ninguna no lo aplaza.
+    // Cada imagen cumple su propio plazo y la revisión usa las pendientes que se ven en ese momento: pedir otras que salen de
+    // la vista, o mover el mapa sin pedir ninguna, no lo aplaza (D-270). Los plazos vencen en el orden en que se pidieron.
     tiles.on("tileloadstart", ({ tile, coords }) => {
       const asked = ++turn;
       images.set(tile, { coords, asked });
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        overdue = asked;
-        review();
-      }, IMAGES_TIMEOUT_MS);
+      timers.push(
+        setTimeout(() => {
+          overdue = asked;
+          review();
+        }, IMAGES_TIMEOUT_MS),
+      );
     });
     tiles.on("tileload", ({ tile }) => {
       images.get(tile)!.loaded = ++turn;
@@ -180,7 +190,7 @@ export default function MapView({ markers }: { markers: Marker[] }) {
       // Leaflet 1.9.4 no cancela el final de una animación de zoom al quitar el mapa y falla 250 ms después: se descarta.
       (map as unknown as { _animatingZoom: boolean })._animatingZoom = false;
       map.remove();
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
     };
   }, [markers]);
 

@@ -956,6 +956,131 @@ test("20c: una imagen antigua que llega tarde fuera de la vista no cancela el pl
   await expect(tilesAlert(page)).toBeVisible({ timeout: 3000 });
 });
 
+// Imágenes que se ven: identifican la vista.
+const shownTiles = (page: Page) =>
+  map(page).evaluate((view) => {
+    const v = view.getBoundingClientRect();
+    return [...view.querySelectorAll<HTMLImageElement>("img.leaflet-tile")]
+      .filter((image) => {
+        const r = image.getBoundingClientRect();
+        return r.right > v.left && r.left < v.right && r.bottom > v.top && r.top < v.bottom;
+      })
+      .map((image) => image.src)
+      .sort();
+  });
+
+// Abre el mapa sin que responda ninguna imagen. Los tiempos se cuentan desde la primera petición.
+async function openSilent(page: Page) {
+  await place("Ficha Sin Imágenes", A);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await intercept(page, tilesHang);
+  const calls = requests(page);
+  let start = 0;
+  let last = 0; // momento de la última imagen pedida
+  page.on("request", (r) => {
+    if (!TILE.test(r.url())) return;
+    last = Date.now();
+    start ||= last;
+  });
+  await open(page);
+  await expect(nav(page)).toBeVisible();
+  await expect.poll(() => start).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const history = await watchTilesAlert(page);
+  const elapsed = () => Date.now() - start;
+  const at = (ms: number) => page.waitForTimeout(Math.max(0, ms - elapsed()));
+  return { calls, history, elapsed, at, lastAsked: () => last - start };
+}
+
+// Un solo gesto que sale de la vista y regresa antes de soltar. Termina a 4 px del punto de partida: Leaflet ignora un
+// movimiento que vuelve exactamente a él.
+async function goAndBack(page: Page, dx: number) {
+  const view = await box(map(page));
+  const [x, y] = [view.x + view.width / 2, view.y + view.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 8 });
+  await page.waitForTimeout(250);
+  await page.mouse.move(x + 4, y, { steps: 8 });
+  await page.waitForTimeout(250); // sin inercia
+  await page.mouse.up();
+}
+
+// Salidas a una zona nueva que terminan en la misma vista de partida.
+const shortTrip = async (page: Page) => {
+  await drag(page, -12);
+  await drag(page, 12);
+};
+const longTrip = async (page: Page) => {
+  for (const dx of [190, 190, -190, -190]) await drag(page, dx);
+};
+const stripTrip = async (page: Page) => {
+  const move = await peek(page, -1, 20);
+  await drag(page, 0, move);
+  await drag(page, 0, -move);
+};
+
+for (const [device, options] of [["escritorio", {}], ["teléfono", PHONE]] as const) {
+  test.describe(`20c: el plazo es el de las imágenes que se ven (${device})`, () => {
+    test.use(options);
+
+    const trips = [
+      ["12 px y de regreso", shortTrip],
+      ["dos arrastres de 190 px y otros dos de regreso", longTrip],
+      ["una franja de 20 px por abajo y de regreso", stripTrip],
+      // En un teléfono las imágenes se piden al soltar: un gesto que vuelve antes no pide ninguna.
+      ...(device === "escritorio" ? ([["un solo gesto de ida y vuelta", (page: Page) => goAndBack(page, 190)]] as const) : []),
+    ] as const;
+
+    for (const [label, trip] of trips) {
+      test(`20c: pedir imágenes que salen de la vista no aplaza el aviso: ${label}`, async ({ page }) => {
+        const { calls, history, elapsed, at } = await openSilent(page);
+        const [view, asked] = [await shownTiles(page), calls.tiles().length];
+        await at(6000);
+        await trip(page);
+        expect(calls.tiles().length, "la salida pide imágenes nuevas").toBeGreaterThan(asked);
+        expect(await shownTiles(page), "de regreso en la misma vista").toEqual(view);
+        await at(9000);
+        expect(await history()).toEqual([]);
+        await expect(tilesAlert(page)).toBeVisible({ timeout: Math.max(1, 12_000 - elapsed()) });
+        expect(elapsed()).toBeGreaterThanOrEqual(9500);
+        await page.waitForTimeout(1000);
+        expect(await history()).toEqual([true]);
+      });
+    }
+
+    test("20c: salidas sucesivas a zonas nuevas, cada una de regreso, no aplazan el aviso", async ({ page }) => {
+      const { calls, history, elapsed, at } = await openSilent(page);
+      const view = await shownTiles(page);
+      for (const [when, trip] of [[2500, shortTrip], [4500, longTrip], [7500, stripTrip]] as const) {
+        await at(when);
+        const asked = calls.tiles().length;
+        await trip(page);
+        expect(calls.tiles().length, "cada salida pide imágenes nuevas").toBeGreaterThan(asked);
+      }
+      expect(await shownTiles(page), "de regreso en la misma vista").toEqual(view);
+      await expect(tilesAlert(page)).toBeVisible({ timeout: Math.max(1, 12_000 - elapsed()) });
+      expect(elapsed()).toBeGreaterThanOrEqual(9500);
+      expect(await history()).toEqual([true]);
+    });
+
+    test("20c: al avanzar por zonas nuevas, el plazo corre desde que la vista pide las suyas", async ({ page }) => {
+      const { history, elapsed, at, lastAsked } = await openSilent(page);
+      for (const when of [4000, 8000]) {
+        await at(when);
+        await drag(page, 190);
+      }
+      await page.waitForTimeout(500);
+      expect(lastAsked(), "el último arrastre pide imágenes").toBeGreaterThanOrEqual(8000);
+      await at(lastAsked() + 9000);
+      expect(await history()).toEqual([]);
+      await expect(tilesAlert(page)).toBeVisible({ timeout: Math.max(1, lastAsked() + 12_000 - elapsed()) });
+      expect(elapsed() - lastAsked()).toBeGreaterThanOrEqual(9500);
+      expect(await history()).toEqual([true]);
+    });
+  });
+}
+
 for (const [label, userId, account, tab, expected] of [
   ["prestador", PEOPLE.provider, `Persona Prueba ${PEOPLE.provider}`, "Fichas", "Ficha Del Prestador"],
   ["administrador", PEOPLE.admin, "Administrador Ficticio Mapa", "Catálogos", "Categoria Ficticia Mapa"],
