@@ -51,12 +51,11 @@ function popupContent(places: Marker[]): HTMLElement {
 
 const pointKey = ({ coordinates }: Marker) => `${coordinates.latitude},${coordinates.longitude}`;
 
-const overlaps = (a: DOMRect, b: DOMRect) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
-
 // M14 (F047): mapa de Leaflet con un marcador por ficha. Las imágenes son lo único que se pide al proveedor, solo las de la zona
 // visible y con el origen como referente (ADR 0017, D-238).
 export default function MapView({ markers }: { markers: Marker[] }) {
   const container = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   const [imagesFailed, setImagesFailed] = useState(false);
 
   useEffect(() => {
@@ -77,47 +76,72 @@ export default function MapView({ markers }: { markers: Marker[] }) {
       referrerPolicy: "strict-origin",
       attribution: externalLink(COPYRIGHT_URL, t.attribution).outerHTML,
     });
-    // Aviso de las imágenes (D-268, P5): aparece si falla alguna o si pasa el plazo sin que cargue ninguna, y se quita cuando
-    // una vista posterior termina de cargar sin fallos: ninguno en ella y todo lo visible cargado. Las imágenes que sigan sin
-    // respuesta fuera de la vista no la retienen.
+    // Aviso de las imágenes (D-268, P5). Solo cuentan las imágenes de la vista actual: aparece si alguna falló o si pasa el plazo
+    // desde que se pidieron las que faltan sin que cargue ninguna, y se quita cuando la vista las tiene todas cargadas.
+    // `asked` y `loaded` son el turno en que cada imagen se pidió y cargó.
+    const images = new Map<HTMLElement, { coords: L.Coords; asked: number; loaded?: number; failed?: boolean }>();
+    let turn = 0;
+    let overdue = 0; // las imágenes pedidas hasta este turno ya cumplieron el plazo
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let viewFailed = false;
     let moving = false;
-    const unloaded = new Map<HTMLElement, number>(); // imagen pedida sin cargar (pendiente o fallida) y su zoom
-    const clearIfLoaded = () => {
-      if (moving || viewFailed) return;
-      const view = element.getBoundingClientRect();
-      const missing = [...unloaded].some(([tile, zoom]) => zoom === map.getZoom() && overlaps(tile.getBoundingClientRect(), view));
-      if (!missing) setImagesFailed(false);
+    // La vista es la zona que se ve sin el aviso. El aviso encoge el mapa sin mover su centro: si se juzgara el mapa encogido,
+    // ponerlo dejaría fuera las imágenes que lo causaron.
+    const inView = ({ x, y, z }: L.Coords) => {
+      if (z !== map.getZoom()) return false;
+      const alert = alertRef.current;
+      // Alto del mapa sin el aviso: hasta el final de la pantalla, salvo que ya esté en su alto mínimo.
+      const free = alert ? element.parentElement!.getBoundingClientRect().bottom - alert.getBoundingClientRect().top : 0;
+      // Un píxel de margen por el redondeo con que Leaflet recentra el mapa al cambiar de tamaño.
+      const half = L.point(element.clientWidth, Math.max(element.clientHeight, free)).divideBy(2).add([1, 1]);
+      const center = map.project(map.getCenter(), z);
+      const size = tiles.getTileSize();
+      const corner = L.point(x, y).scaleBy(size);
+      return L.bounds(center.subtract(half), center.add(half)).overlaps(L.bounds(corner, corner.add(size)));
     };
-    // Una vista nueva empieza al mover o acercar. El cambio de tamaño que produce el aviso no lo es: por eso un fallo se
-    // recuerda aunque la imagen quede fuera.
+    const review = () => {
+      const view = [...images.values()].filter(({ coords }) => inView(coords));
+      const pending = view.filter((image) => image.loaded === undefined);
+      if (pending.length === 0) {
+        // Durante un gesto la vista todavía no ha pedido todas sus imágenes.
+        if (!moving) setImagesFailed(false);
+        return;
+      }
+      const asked = Math.max(...pending.map((image) => image.asked));
+      const silent = asked <= overdue && !view.some((image) => (image.loaded ?? 0) > asked);
+      if (silent || pending.some((image) => image.failed)) setImagesFailed(true);
+    };
     map.on("movestart zoomstart", () => {
       moving = true;
-      viewFailed = false;
     });
     // El plazo corre desde la última vez que se pidieron imágenes: mover el mapa sin pedir ninguna no lo aplaza.
     tiles.on("tileloadstart", ({ tile, coords }) => {
-      unloaded.set(tile, coords.z);
+      const asked = ++turn;
+      images.set(tile, { coords, asked });
       clearTimeout(timer);
-      timer = setTimeout(() => setImagesFailed(true), IMAGES_TIMEOUT_MS);
+      timer = setTimeout(() => {
+        overdue = asked;
+        review();
+      }, IMAGES_TIMEOUT_MS);
     });
     tiles.on("tileload", ({ tile }) => {
-      unloaded.delete(tile);
-      clearTimeout(timer);
-      clearIfLoaded();
+      images.get(tile)!.loaded = ++turn;
+      review();
     });
-    tiles.on("tileerror", () => {
-      viewFailed = true;
-      setImagesFailed(true);
+    tiles.on("tileerror", ({ tile, coords }) => {
+      images.get(tile)!.failed = true;
+      // Al acercar o alejar, las imágenes de la vista siguiente se piden y pueden fallar antes de que el mapa cambie de zoom.
+      if (moving && coords.z !== map.getZoom()) setImagesFailed(true);
+      else review();
     });
-    tiles.on("tileunload", ({ tile }) => void unloaded.delete(tile));
-    tiles.on("tileabort", ({ tile }) => void unloaded.delete(tile)); // descartada al cambiar de zoom
+    tiles.on("tileunload", ({ tile }) => void images.delete(tile));
+    tiles.on("tileabort", ({ tile }) => void images.delete(tile)); // descartada al cambiar de zoom
     tiles.addTo(map);
     // Se registra después de la capa, que en este evento pide las imágenes que le faltan a la vista.
+    // El cambio de tamaño también emite `moveend`, sin que termine el gesto o el acercamiento en curso.
+    let resizing = false;
     map.on("moveend", () => {
-      moving = false;
-      clearIfLoaded();
+      if (!resizing) moving = false;
+      review();
     });
 
     const icon = L.icon({ iconUrl: "/map-marker.svg", iconSize: [32, 40], iconAnchor: [16, 40], popupAnchor: [0, -36] });
@@ -143,7 +167,11 @@ export default function MapView({ markers }: { markers: Marker[] }) {
     };
     element.addEventListener("click", openExternal);
     // Un aviso sobre el mapa cambia su tamaño.
-    const observer = new ResizeObserver(() => map.invalidateSize());
+    const observer = new ResizeObserver(() => {
+      resizing = true;
+      map.invalidateSize();
+      resizing = false;
+    });
     observer.observe(element);
 
     return () => {
@@ -160,7 +188,7 @@ export default function MapView({ markers }: { markers: Marker[] }) {
     <>
       {markers.length === 0 && <p className="notice">{t.empty}</p>}
       {imagesFailed && (
-        <p className="notice" role="alert">
+        <p ref={alertRef} className="notice" role="alert">
           {t.imagesError}
         </p>
       )}

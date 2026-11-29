@@ -801,6 +801,161 @@ test("20b: restablecido el servicio, el aviso se quita al cargar la vista aunque
   expect(await page.locator("img.leaflet-tile:not(.leaflet-tile-loaded)").count(), "quedan imágenes antiguas pendientes").toBeGreaterThan(0);
 });
 
+// Imágenes del mapa sin cargar que asoman en la vista o quedan a menos de `margin` píxeles por arriba o por abajo.
+const missingWithin = (page: Page, margin: number) =>
+  map(page).evaluate((view, margin) => {
+    const v = view.getBoundingClientRect();
+    return [...view.querySelectorAll("img.leaflet-tile:not(.leaflet-tile-loaded)")].filter((image) => {
+      const r = image.getBoundingClientRect();
+      return r.right > v.left && r.left < v.right && r.bottom > v.top - margin && r.top < v.bottom + margin;
+    }).length;
+  }, margin);
+
+// Desplazamiento vertical con el que una fila nueva de imágenes asoma `strip` píxeles por el borde inferior (-1) o superior (1).
+const peek = (page: Page, direction: -1 | 1, strip: number) =>
+  map(page).evaluate(
+    (view, [direction, strip]) => {
+      const v = view.getBoundingClientRect();
+      const shown = [...view.querySelectorAll("img.leaflet-tile")].map((i) => i.getBoundingClientRect()).filter((r) => r.bottom > v.top && r.top < v.bottom);
+      const gap = direction < 0 ? Math.max(...shown.map((r) => r.bottom)) - v.bottom : v.top - Math.min(...shown.map((r) => r.top));
+      return direction * Math.round(gap + strip);
+    },
+    [direction, strip] as const,
+  );
+
+// Registra cada vez que el aviso de las imágenes aparece (true) o se quita (false): detecta los que duran un instante.
+async function watchTilesAlert(page: Page) {
+  await page.evaluate((text) => {
+    const history: boolean[] = [];
+    Object.assign(window, { __tilesAlert: history });
+    new MutationObserver(() => {
+      const shown = [...document.querySelectorAll("[role='alert']")].some((element) => element.textContent === text);
+      if (shown !== (history.at(-1) ?? false)) history.push(shown);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, T.tiles);
+  return () => page.evaluate(() => (window as unknown as { __tilesAlert: boolean[] }).__tilesAlert);
+}
+
+// Abre el mapa con todas las imágenes cargadas y quietas.
+async function openLoaded(page: Page) {
+  await page.setViewportSize({ width: 390, height: 740 });
+  const tiles = await intercept(page);
+  await open(page);
+  await expect(nav(page)).toBeVisible();
+  await ready(page);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+  return tiles;
+}
+
+// En un teléfono, Leaflet pide las imágenes al terminar el gesto y no durante él.
+const PHONE = {
+  hasTouch: true,
+  isMobile: true,
+  userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36",
+};
+
+for (const [device, options] of [["escritorio", {}], ["teléfono", PHONE]] as const) {
+  test.describe(`20: imágenes que solo asoman por un borde (${device})`, () => {
+    test.use(options);
+
+    for (const [edge, direction] of [["inferior", -1], ["superior", 1]] as const) {
+      test(`20c: una franja nueva sin respuesta en el borde ${edge} deja el aviso puesto desde los 10 segundos`, async ({ page }) => {
+        const tiles = await openLoaded(page);
+        const history = await watchTilesAlert(page);
+        tiles.handler = tilesHang;
+        let asked = 0;
+        page.on("request", (r) => void (TILE.test(r.url()) && (asked = Date.now())));
+        await drag(page, 0, await peek(page, direction, 12));
+        await expect.poll(() => asked).toBeGreaterThan(0);
+        await page.waitForTimeout(Math.max(0, 9000 - (Date.now() - asked)));
+        await expect(page.getByText(T.tiles)).toHaveCount(0);
+        await expect(tilesAlert(page)).toBeVisible({ timeout: 3000 });
+        await page.waitForTimeout(1500);
+        await expect(tilesAlert(page)).toBeVisible();
+        expect(await history()).toEqual([true]);
+      });
+
+      test(`20b: una vista posterior que muestra la imagen fallida del borde ${edge} no quita el aviso`, async ({ page }) => {
+        const tiles = await openLoaded(page);
+        const history = await watchTilesAlert(page);
+        let failed = "";
+        tiles.handler = (route, index) => {
+          failed ||= route.request().url();
+          return (route.request().url() === failed ? tilesAbort : tilesOk)(route, index);
+        };
+        const move = await peek(page, direction, 20);
+        await drag(page, 0, move);
+        await expect(tilesAlert(page)).toBeVisible();
+        await page.waitForTimeout(1000);
+        await drag(page, 6);
+        await page.waitForTimeout(1500);
+        await expect(tilesAlert(page)).toBeVisible();
+        expect(await history()).toEqual([true]);
+        // La imagen fallida está en la franja que el mapa vuelve a mostrar sin el aviso: a menos de la mitad del alto de este.
+        const margin = (await box(tilesAlert(page))).height / 2 + 4;
+        expect(await missingWithin(page, margin), "la imagen fallida vuelve a verse al quitar el aviso").toBe(1);
+
+        // Fuera de esa imagen, la vista carga sin fallos y el aviso se quita; al volver a ella, aparece de nuevo.
+        await drag(page, 0, -direction * 200);
+        await expect(page.getByText(T.tiles)).toHaveCount(0);
+        await drag(page, 0, direction * 200);
+        await expect(tilesAlert(page)).toBeVisible();
+        await page.waitForTimeout(1000);
+        await expect(tilesAlert(page)).toBeVisible();
+        expect(await history()).toEqual([true, false, true]);
+      });
+    }
+
+    test("20c: salir de la franja pendiente antes del plazo no pone el aviso; al volver a ella después, sí", async ({ page }) => {
+      const tiles = await openLoaded(page);
+      const history = await watchTilesAlert(page);
+      tiles.handler = tilesHang;
+      const calls = requests(page);
+      const move = await peek(page, -1, 12);
+      await drag(page, 0, move);
+      await expect.poll(() => calls.tiles().length).toBeGreaterThan(0);
+      await drag(page, 0, -move);
+      await page.waitForTimeout(11_500);
+      expect(await history(), "todo lo visible está cargado").toEqual([]);
+      await drag(page, 0, move);
+      await expect(tilesAlert(page)).toBeVisible({ timeout: 2000 });
+      await page.waitForTimeout(1000);
+      expect(await history()).toEqual([true]);
+    });
+  });
+}
+
+test("20c: una imagen antigua que llega tarde fuera de la vista no cancela el plazo de la vista actual", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  const pending: Route[] = [];
+  await intercept(page, (route) => void pending.push(route));
+  let asked = 0;
+  page.on("request", (r) => void (TILE.test(r.url()) && (asked = Date.now())));
+  await open(page);
+  await expect(nav(page)).toBeVisible();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(2000);
+  const first = [...pending];
+  await drag(page, 190);
+  await drag(page, 190);
+  await expect.poll(() => pending.length).toBeGreaterThan(first.length);
+  await page.waitForTimeout(500);
+  const outside = await map(page).evaluate((view) => {
+    const v = view.getBoundingClientRect();
+    return [...view.querySelectorAll<HTMLImageElement>("img.leaflet-tile")]
+      .filter((image) => image.getBoundingClientRect().left >= v.right)
+      .map((image) => image.src);
+  });
+  const old = first.find((route) => outside.includes(route.request().url()));
+  expect(old, "queda una imagen inicial fuera de la vista").toBeDefined();
+  await tilesOk(old!, 0);
+  await expect(page.locator("img.leaflet-tile-loaded")).toHaveCount(1);
+  await page.waitForTimeout(Math.max(0, 9000 - (Date.now() - asked)));
+  await expect(page.getByText(T.tiles)).toHaveCount(0);
+  await expect(tilesAlert(page)).toBeVisible({ timeout: 3000 });
+});
+
 for (const [label, userId, account, tab, expected] of [
   ["prestador", PEOPLE.provider, `Persona Prueba ${PEOPLE.provider}`, "Fichas", "Ficha Del Prestador"],
   ["administrador", PEOPLE.admin, "Administrador Ficticio Mapa", "Catálogos", "Categoria Ficticia Mapa"],
