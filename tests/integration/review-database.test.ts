@@ -135,6 +135,7 @@ describe("criterio 27: migración 20261118120000_f014_review.sql", () => {
   };
 
   it("existe y es posterior a 20261118100000 (F015, F020, F018, F030, F032, F037, F038, F040 y F046 agregan después 20261119100000, 20261119110000, 20261120100000, 20261121100000, 20261121110000, 20261121120000, 20261121130000, 20261126100000 y 20261127100000, D-155, D-172, D-189, D-194, D-197, D-249 y D-258; F043 agrega 20261128100000, D-262)", () => {
+    expect(files).toContain(NAME);
     expect(files.slice(files.indexOf(NAME), files.indexOf("20261128100000_f043_recommendations.sql") + 1)).toEqual([
       NAME,
       "20261119100000_f015_published_guard.sql",

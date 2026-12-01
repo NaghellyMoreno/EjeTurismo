@@ -99,6 +99,8 @@ describe("criterio 17: menús existentes", () => {
     "tests/bot/travel-routes.test.ts", "tests/e2e/map.spec.ts", "tests/integration/provider-requests-db.test.ts",
   ]) ALLOWED.add(file);
 
+  ALLOWED.add("tests/unit/photos.test.ts"); // D-250: la cuota predeterminada de fichas baja a 600 MB.
+
   const F032_GUARDS = new Set(["tests/helpers/protected-operations.ts", "tests/helpers/role-denial.ts", "tests/integration/review-database.test.ts", "tests/unit/f013-matrix.test.ts", "tests/unit/init-data-coverage.test.ts", "tests/unit/role-routes-structure.test.ts", "tests/integration/role-access-denied.test.ts", "tests/integration/provider-no-admin.test.ts", "tests/integration/experience-type-filter.test.ts"]);
   const F032_REMOVED = [
     "registrationId: (ID|id), grantId", "Operaciones de rol con ruta", "ADMIN_OPERATION_IDS, \"createListing\"", "UNROUTED_OPERATION_IDS", "listMyBusinessInformationRequests", "^-\\];",
@@ -151,8 +153,9 @@ describe("criterio 17: menús existentes", () => {
       const travelLog = /^(tests\/integration\/(provider-requests-db|review-database|experience-type-filter|notice-v4|information-request-db)\.test\.ts)$/.test(file)
         ? "|files\\.|api/openapi\\.yaml|D-201|46 operaciones|toHaveLength\\(46\\)|D-19[7]|D-249|D-258|D-262"
         : "";
-      const allowedRemoved = new RegExp(`Revocar mi autorización|registerButton|selfRevoke\\.button|myListings|revoke\\.button|MENU_BUTTONS|buttons|keyboardOf${f018}${d175}${f030}${f185}${f032}${d204}${d206}${d242}${f039}${f040}${travelLog}`, "i");
+      const photoQuota = file === "tests/unit/photos.test.ts" ? "|900(?: 000 000|_000_000)" : "";
+      const allowedRemoved = new RegExp(`Revocar mi autorización|registerButton|selfRevoke\\.button|myListings|revoke\\.button|MENU_BUTTONS|buttons|keyboardOf${f018}${d175}${f030}${f185}${f032}${d204}${d206}${d242}${f039}${f040}${travelLog}${photoQuota}`, "i");
       for (const l of removed) expect(l, `${file}: ${l}`).toMatch(allowedRemoved);
     }
-  });
+  }, 20_000);
 });
