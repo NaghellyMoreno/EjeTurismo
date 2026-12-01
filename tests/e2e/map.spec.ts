@@ -188,9 +188,9 @@ test("4: una cuenta sin rol abre /mapa y ve el mapa de OpenStreetMap con su atri
 });
 
 const NAV = {
-  visitor: ["Inicio", "Mapa", "Cuenta"],
-  provider: ["Inicio", "Fichas", "Crear", "Mapa", "Cuenta"],
-  admin: ["Inicio", "Catálogos", "Crear", "Mapa", "Cuenta"],
+  visitor: ["Inicio", "Mapa", "Mi bitácora", "Cuenta"],
+  provider: ["Inicio", "Fichas", "Crear", "Mapa", "Mi bitácora", "Cuenta"],
+  admin: ["Inicio", "Catálogos", "Crear", "Mapa", "Mi bitácora", "Cuenta"],
 };
 const ROLES: [string, number, string[]][] = [
   ["sin rol", PEOPLE.visitor, NAV.visitor],

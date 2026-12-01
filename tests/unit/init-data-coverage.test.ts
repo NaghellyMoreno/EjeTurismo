@@ -26,8 +26,8 @@ const routes = routeFiles.flatMap((file) => {
 const matrixKeys = new Set(PROTECTED_OPERATIONS.map((o) => `${o.method} ${o.path}`));
 
 describe("F009 criterio 18: cobertura estructural de rutas", () => {
-  it("el conjunto de operaciones protegidas es exactamente el de las 49 del contrato (23 de F009, 2 de F012, 4 de F013, 4 de F014, 1 de F029, 4 de F020, 1 de F030, 4 de F032, 4 de F040, 1 de F046 y 1 de F047)", () => {
-    expect(PROTECTED_OPERATIONS).toHaveLength(49);
+  it("el conjunto de operaciones protegidas es exactamente el de las 57 del contrato (23 de F009, 2 de F012, 4 de F013, 4 de F014, 1 de F029, 4 de F020, 1 de F030, 4 de F032, 4 de F040, 1 de F046, 1 de F047 y 8 de la bitácora)", () => {
+    expect(PROTECTED_OPERATIONS).toHaveLength(57);
     expect(PROTECTED_OPERATIONS.map((o) => o.operationId).sort()).toEqual([...EXPECTED_OPERATION_IDS].sort());
   });
 

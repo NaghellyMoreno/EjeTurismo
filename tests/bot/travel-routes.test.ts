@@ -43,7 +43,7 @@ async function tap(data: string, user: number = PEOPLE.visitor): Promise<ApiCall
   return t.messages();
 }
 const last = () => t.messages().at(-1)!.payload as any;
-const rowsOf = (payload: any = last()): Button[][] => (payload.reply_markup?.inline_keyboard ?? []).filter((row: Button[]) => row.length > 0);
+const rowsOf = (payload: any = last()): Button[][] => (payload.reply_markup?.inline_keyboard ?? []).filter((row: Button[]) => row.length > 0 && !row.some((button) => button.text === es.travelLog.mark));
 const buttons = (payload: any = last()): Button[] => rowsOf(payload).flat();
 const labels = (payload: any = last()) => buttons(payload).map((b) => b.text);
 const dataOf = (text: string, payload: any = last()) => buttons(payload).find((b) => b.text === text)!.callback_data!;

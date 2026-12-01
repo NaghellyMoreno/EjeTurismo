@@ -223,7 +223,7 @@ export const listingEditTexts = {
 export const shellTexts = {
   goHome: "Volver al inicio",
   navLabel: "Navegación principal",
-  nav: { home: "Inicio", listings: "Fichas", catalogs: "Catálogos", create: "Crear", map: "Mapa", account: "Cuenta" },
+  nav: { home: "Inicio", listings: "Fichas", catalogs: "Catálogos", create: "Crear", map: "Mapa", travelLog: "Mi bitácora", account: "Cuenta" },
 } as const;
 
 export const providerHomeTexts = {

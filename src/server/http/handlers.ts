@@ -57,6 +57,9 @@ import {
   renameCatalogItem,
 } from "@/server/services";
 import type { CatalogKind, ConsentState } from "@/server/services";
+import { addTravelLogEntry, createTravelLogPhotoUpload, getMyTravelLog, getTravelLogEntry, getTravelLogPhotoPath,
+  registerTravelLogPhoto, removeTravelLogEntry, removeTravelLogPhoto } from "@/server/services/travel-log";
+import { downloadPhoto, getStorage } from "@/server/storage";
 import type { Deps } from "./deps";
 import { fromError, internalError, json, problem, unauthenticated } from "./problem";
 
@@ -295,7 +298,7 @@ export function revokeMyAuthorizationHandler(deps: Deps) {
       const body: unknown = await request.json().catch(() => undefined);
       return json(await revokeMyAuthorization(deps.db(), deps.config(), actor, body, "mini_app", deps.now(), (ids) =>
           scheduleDelivery(ids, { db: deps.db, now: deps.now, send: deps.send ?? telegramSender(deps.config()) }),
-        ),
+        deps.storage?.()),
       );
     });
 }
@@ -669,7 +672,7 @@ export function runRetentionJobHandler(deps: Deps) {
   return (request: Request) =>
     guarded("job.retention_failed", async () => {
       if (!isCronAuthorized(request, deps)) return unauthenticated();
-      return json(await runRetentionJob(deps.db(), deps.now()));
+      return json(await runRetentionJob(deps.db(), deps.now(), deps.storage?.()));
     });
 }
 
@@ -681,3 +684,50 @@ export function runMaintenanceJobHandler(deps: Deps) {
       return json(await runMaintenanceJob(deps.db(), deps.now(), deps.storage?.()));
     });
 }
+
+// Bitácora privada (F049–F051). El servicio comprueba consentimiento y pertenencia en cada operación.
+type TravelLogRoute = { params?: Promise<{ entryId?: string; photoId?: string }> };
+type TravelLogCall = (request: Request, actor: Actor, params: { entryId: string; photoId?: string }) => Promise<Response>;
+
+const travelLogHandler = (deps: Deps, call: TravelLogCall) => (request: Request, context?: TravelLogRoute) =>
+  guarded("travel_log.request_failed", async () => {
+    const actor = authenticate(request, deps);
+    if (actor instanceof Response) return actor;
+    const { entryId = "", photoId } = await context?.params ?? {};
+    return call(request, actor, { entryId, photoId });
+  });
+
+export const getMyTravelLogHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor) =>
+  json(await getMyTravelLog(deps.db(), actor, new URL(request.url).searchParams)));
+
+export const addTravelLogEntryHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor) =>
+  json(await addTravelLogEntry(deps.db(), actor, await request.json().catch(() => undefined), deps.now()), 201));
+
+export const getTravelLogEntryHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) =>
+  json(await getTravelLogEntry(deps.db(), actor, entryId, request.url)));
+
+export const removeTravelLogEntryHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) => {
+  await removeTravelLogEntry(deps.db(), actor, entryId, new URL(request.url).searchParams, deps.now(), deps.storage?.());
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+});
+
+export const createTravelLogPhotoUploadHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) =>
+  json(await createTravelLogPhotoUpload(deps.db(), deps.config(), actor, entryId, await request.json().catch(() => undefined), deps.now(), deps.storage?.()), 201));
+
+export const registerTravelLogPhotoHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) =>
+  json(await registerTravelLogPhoto(deps.db(), deps.config(), actor, entryId, await request.json().catch(() => undefined), request.url, deps.now(), deps.storage?.()), 201));
+
+export const getTravelLogPhotoHandler = (deps: Deps) => travelLogHandler(deps, async (_request, actor, { entryId, photoId }) => {
+  const photo = await getTravelLogPhotoPath(deps.db(), actor, entryId, photoId ?? "");
+  const storage = deps.storage?.() ?? getStorage();
+  const signed = await storage.createReadUrl(photo.blob_pathname, new Date(deps.now().getTime() + 60_000));
+  const file = await downloadPhoto(signed);
+  return new Response(new Uint8Array(file.bytes), {
+    headers: { "Cache-Control": "private, no-store", "Content-Type": photo.content_type, "X-Content-Type-Options": "nosniff" },
+  });
+});
+
+export const removeTravelLogPhotoHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId, photoId }) => {
+  await removeTravelLogPhoto(deps.db(), actor, entryId, photoId ?? "", new URL(request.url).searchParams, deps.now(), deps.storage?.());
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+});

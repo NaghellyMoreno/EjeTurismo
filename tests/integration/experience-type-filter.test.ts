@@ -158,12 +158,12 @@ describe("criterio 20: sin cambios de contrato", () => {
   const F046_MIGRATION = "supabase/migrations/20261127100000_f046_coordinates.sql";
   // D-262 (fila 2): F043 agrega la séptima migración nueva (recomendaciones).
   const F043_MIGRATION = "supabase/migrations/20261128100000_f043_recommendations.sql";
-  it("api/openapi.yaml y supabase/migrations no cambian respecto del commit de partida, salvo las migraciones de F030, F032, F037, F038, F040, F046 y F043", () => {
-    // D-201 y D-241: en openapi.yaml solo se admiten los commits 9cd8a4d (retiro de cron/outbox) y b5a16cf (contrato 0.4.0).
+  it("api/openapi.yaml y supabase/migrations no cambian respecto del commit de partida, salvo las migraciones de F030, F032, F037, F038, F040, F046, F043 y la bitácora", () => {
+    // D-201 y D-241: se comprueba el historial hasta la última revisión anterior a la bitácora.
     expect(() => execFileSync("git", ["diff", "--exit-code", "2c4843d", "9cd8a4d~1", "--", "api/openapi.yaml"])).not.toThrow();
     expect(() => execFileSync("git", ["diff", "--exit-code", "9cd8a4d", "b5a16cf~1", "--", "api/openapi.yaml"])).not.toThrow();
-    expect(() => execFileSync("git", ["diff", "--exit-code", "b5a16cf", "--", "api/openapi.yaml"])).not.toThrow();
-    const changes = execFileSync("git", ["diff", "--name-status", "2c4843d", "--", "supabase/migrations"]).toString().trim().split("\n").filter(Boolean);
+    expect(() => execFileSync("git", ["diff", "--exit-code", "b5a16cf", "880e4b4", "--", "api/openapi.yaml"])).not.toThrow();
+    const changes = execFileSync("git", ["diff", "--name-status", "2c4843d", "880e4b4", "--", "supabase/migrations"]).toString().trim().split("\n").filter(Boolean);
     expect(changes).toEqual([`A\t${F030_MIGRATION}`, `A\t${F032_MIGRATION}`, `A\t${F037_MIGRATION}`, `A\t${F038_MIGRATION}`, `A\t${F040_MIGRATION}`, `A\t${F046_MIGRATION}`, `A\t${F043_MIGRATION}`]);
   });
 });

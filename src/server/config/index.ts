@@ -46,6 +46,7 @@ const schema = z.object({
   APP_BASE_URL: z.url().optional(),
   // F020 y D-250: 5 MB por foto y 600 MB de cuota para fotos de fichas, configurables por entorno.
   PHOTO_MAX_BYTES: z.coerce.number().int().positive().default(5_000_000),
+  BLOB_TRAVEL_LOG_QUOTA_BYTES: z.coerce.number().int().positive().default(300_000_000),
   BLOB_STORAGE_QUOTA_BYTES: z.coerce.number().int().positive().default(600_000_000),
 });
 
@@ -62,12 +63,13 @@ export interface Config {
   appBaseUrl: string | null;
   photoMaxBytes: number;
   blobStorageQuotaBytes: number;
+  travelLogQuotaBytes: number;
 }
 
 // Falla al arrancar si falta una variable obligatoria (fail closed, ADR 0003 y 0006). Nunca repite los valores.
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const input = { ...env };
-  for (const name of ["TELEGRAM_INIT_DATA_MAX_AGE_SECONDS", "BOT_SENSITIVE_DRAFT_TTL_SECONDS", "RATE_LIMITS", "PRINCIPAL_ADMIN_TELEGRAM_ID", "APP_BASE_URL", "PHOTO_MAX_BYTES", "BLOB_STORAGE_QUOTA_BYTES"]) {
+  for (const name of ["TELEGRAM_INIT_DATA_MAX_AGE_SECONDS", "BOT_SENSITIVE_DRAFT_TTL_SECONDS", "RATE_LIMITS", "PRINCIPAL_ADMIN_TELEGRAM_ID", "APP_BASE_URL", "PHOTO_MAX_BYTES", "BLOB_STORAGE_QUOTA_BYTES", "BLOB_TRAVEL_LOG_QUOTA_BYTES"]) {
     if (input[name] === "") delete input[name];
   }
   const parsed = schema.safeParse(input);
@@ -88,6 +90,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     principalAdminTelegramId: v.PRINCIPAL_ADMIN_TELEGRAM_ID ?? null,
     appBaseUrl: v.APP_BASE_URL ? v.APP_BASE_URL.replace(/\/+$/, "") : null,
     photoMaxBytes: v.PHOTO_MAX_BYTES,
+    travelLogQuotaBytes: v.BLOB_TRAVEL_LOG_QUOTA_BYTES,
     blobStorageQuotaBytes: v.BLOB_STORAGE_QUOTA_BYTES,
   };
 }

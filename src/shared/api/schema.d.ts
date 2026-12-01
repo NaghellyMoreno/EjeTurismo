@@ -1065,7 +1065,7 @@ export interface paths {
         };
         /**
          * Ver un lugar de mi bitácora con sus fotos
-         * @description Fotos con URL firmada de lectura de corta vigencia (ADR 0019). Una entrada ajena o inexistente responde 403 `forbidden`
+         * @description Las fotos se leen con sesión autenticada. Una entrada ajena o inexistente responde 403 `forbidden`
          *     sin revelar si existe; no hay excepción para prestadores ni administradores (D-214; aviso, apartado 4; F051).
          */
         get: operations["getTravelLogEntry"];
@@ -1137,7 +1137,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Leer una foto privada de mi bitácora */
+        get: operations["getTravelLogPhoto"];
         put?: never;
         post?: never;
         /**
@@ -2010,11 +2011,9 @@ export interface components {
             id: string;
             /**
              * Format: uri
-             * @description URL firmada de lectura de corta vigencia, emitida solo a la dueña (ADR 0019)
+             * @description URL de lectura con autenticación y verificación de pertenencia en cada solicitud
              */
             url: string;
-            /** Format: date-time */
-            urlExpiresAt: string;
             /** @enum {string} */
             contentType: "image/jpeg" | "image/png";
             sizeBytes: number;
@@ -3824,6 +3823,35 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getTravelLogPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de un lugar de la bitácora viajera */
+                entryId: components["parameters"]["EntryId"];
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Imagen privada, sin caché */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

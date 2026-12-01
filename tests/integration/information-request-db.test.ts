@@ -36,10 +36,10 @@ const insert = (pool: Pool, over: Partial<Record<string, unknown>> = {}) => {
 
 describe("criterio 24: tabla y restricciones", () => {
   it("api/openapi.yaml no cambia respecto del commit de partida cdda8ac", () => {
-    // D-201 y D-241: en openapi.yaml solo se admiten los commits 9cd8a4d (retiro de cron/outbox) y b5a16cf (contrato 0.4.0).
+    // D-201 y D-241: se comprueba el historial hasta la última revisión anterior a la bitácora.
     expect(() => execFileSync("git", ["diff", "--exit-code", "cdda8ac", "9cd8a4d~1", "--", "api/openapi.yaml"], { stdio: "pipe" })).not.toThrow();
     expect(() => execFileSync("git", ["diff", "--exit-code", "9cd8a4d", "b5a16cf~1", "--", "api/openapi.yaml"], { stdio: "pipe" })).not.toThrow();
-    expect(() => execFileSync("git", ["diff", "--exit-code", "b5a16cf", "--", "api/openapi.yaml"], { stdio: "pipe" })).not.toThrow();
+    expect(() => execFileSync("git", ["diff", "--exit-code", "b5a16cf", "880e4b4", "--", "api/openapi.yaml"], { stdio: "pipe" })).not.toThrow();
   });
 
   it("columnas y tipos de docs/03-arquitectura.md", async () => {

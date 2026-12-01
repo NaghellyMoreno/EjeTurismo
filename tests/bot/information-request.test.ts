@@ -26,7 +26,7 @@ const t = createTestBot({ now: () => clock });
 const T = es.informationRequest;
 
 type Button = { text: string; callback_data?: string; url?: string };
-const buttonsOf = (call: { payload: any }): Button[] => (call.payload.reply_markup?.inline_keyboard ?? []).flat();
+const buttonsOf = (call: { payload: any }): Button[] => (call.payload.reply_markup?.inline_keyboard ?? []).flat().filter((button: Button) => button.text !== es.travelLog.mark);
 const last = () => t.messages().at(-1)!;
 const lastButtons = () => buttonsOf(last());
 const press = (user: number, data: string, name = V_NAME) => t.send(callbackUpdate(data, { fromId: user, firstName: name }));

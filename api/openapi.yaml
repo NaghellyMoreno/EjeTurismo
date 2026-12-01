@@ -1582,7 +1582,7 @@ paths:
       operationId: getTravelLogEntry
       summary: Ver un lugar de mi bitácora con sus fotos
       description: |
-        Fotos con URL firmada de lectura de corta vigencia (ADR 0019). Una entrada ajena o inexistente responde 403 `forbidden`
+        Las fotos se leen con sesión autenticada. Una entrada ajena o inexistente responde 403 `forbidden`
         sin revelar si existe; no hay excepción para prestadores ni administradores (D-214; aviso, apartado 4; F051).
       x-roles: [consented_user]
       x-ownership: "travel_log_entries.account_id = cuenta del actor"
@@ -1691,6 +1691,31 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
 
   /api/v1/me/travel-log/entries/{entryId}/photos/{photoId}:
+    get:
+      tags: [Bitácora viajera]
+      operationId: getTravelLogPhoto
+      summary: Leer una foto privada de mi bitácora
+      x-roles: [consented_user]
+      x-ownership: "travel_log_entries.account_id = cuenta del actor"
+      x-bot-equivalent: false
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+        - name: photoId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Imagen privada, sin caché
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
     delete:
       tags: [Bitácora viajera]
       operationId: removeTravelLogPhoto
@@ -2873,11 +2898,10 @@ components:
 
     TravelLogPhoto:
       type: object
-      required: [id, url, urlExpiresAt, contentType, sizeBytes, createdAt]
+      required: [id, url, contentType, sizeBytes, createdAt]
       properties:
         id: { type: string, format: uuid }
-        url: { type: string, format: uri, description: 'URL firmada de lectura de corta vigencia, emitida solo a la dueña (ADR 0019)' }
-        urlExpiresAt: { type: string, format: date-time }
+        url: { type: string, format: uri, description: 'URL de lectura con autenticación y verificación de pertenencia en cada solicitud' }
         contentType: { type: string, enum: [image/jpeg, image/png] }
         sizeBytes: { type: integer, minimum: 1, maximum: 5000000 }
         createdAt: { type: string, format: date-time }

@@ -16,6 +16,14 @@ import {
   listTravelRoutesHandler,
   updateTravelRouteHandler,
   setAttractionCoordinatesHandler,
+  getMyTravelLogHandler,
+  addTravelLogEntryHandler,
+  getTravelLogEntryHandler,
+  removeTravelLogEntryHandler,
+  createTravelLogPhotoUploadHandler,
+  registerTravelLogPhotoHandler,
+  getTravelLogPhotoHandler,
+  removeTravelLogPhotoHandler,
   listMapMarkersHandler,
   getInformationRequestHandler,
   listMyBusinessInformationRequestsHandler,
@@ -128,6 +136,14 @@ export const PROTECTED_OPERATIONS: ProtectedOperation[] = [
   { operationId: "setAttractionCoordinates", method: "PUT", path: `/api/v1/managed-listings/${ID}/coordinates`, handler: h(setAttractionCoordinatesHandler), role: "admin", hasBody: true, opening: 404 },
   // F047: marcadores del mapa (cualquier cuenta con el aviso vigente).
   { operationId: "listMapMarkers", method: "GET", path: "/api/v1/public/map-markers", handler: h(listMapMarkersHandler), role: "consented", hasBody: false },
+  { operationId: "getMyTravelLog", method: "GET", path: `/api/v1/me/travel-log`, handler: h(getMyTravelLogHandler), role: "consented", hasBody: false },
+  { operationId: "addTravelLogEntry", method: "POST", path: `/api/v1/me/travel-log/entries`, handler: h(addTravelLogEntryHandler), role: "consented", hasBody: true, opening: 422 },
+  { operationId: "getTravelLogEntry", method: "GET", path: `/api/v1/me/travel-log/entries/${ID}`, handler: h(getTravelLogEntryHandler), role: "consented", hasBody: false, opening: 403 },
+  { operationId: "removeTravelLogEntry", method: "DELETE", path: `/api/v1/me/travel-log/entries/${ID}`, handler: h(removeTravelLogEntryHandler), role: "consented", hasBody: false, opening: 403 },
+  { operationId: "createTravelLogPhotoUpload", method: "POST", path: `/api/v1/me/travel-log/entries/${ID}/photo-uploads`, handler: h(createTravelLogPhotoUploadHandler), role: "consented", hasBody: true, opening: 403 },
+  { operationId: "registerTravelLogPhoto", method: "POST", path: `/api/v1/me/travel-log/entries/${ID}/photos`, handler: h(registerTravelLogPhotoHandler), role: "consented", hasBody: true, opening: 403 },
+  { operationId: "getTravelLogPhoto", method: "GET", path: `/api/v1/me/travel-log/entries/${ID}/photos/${ID}`, handler: h(getTravelLogPhotoHandler), role: "consented", hasBody: false, opening: 403 },
+  { operationId: "removeTravelLogPhoto", method: "DELETE", path: `/api/v1/me/travel-log/entries/${ID}/photos/${ID}`, handler: h(removeTravelLogPhotoHandler), role: "consented", hasBody: false, opening: 403 },
 ];
 
 // Los 38 operationId: los 23 de F009 (criterio 1), `createListing` y `listPublishedListings` de F012 (criterio 17, D-136), las 4 de F013 (criterio 28) las 4 de F014 (criterio 15), la de F029 (criterio 17) y las 4 de F020 (criterio 20).
@@ -146,12 +162,13 @@ EXPECTED_OPERATION_IDS.push("listMyBusinessInformationRequests", "getInformation
 EXPECTED_OPERATION_IDS.push("listTravelRoutes", "createTravelRoute", "getTravelRoute", "updateTravelRoute"); // F040
 EXPECTED_OPERATION_IDS.push("setAttractionCoordinates"); // F046
 EXPECTED_OPERATION_IDS.push("listMapMarkers"); // F047
+EXPECTED_OPERATION_IDS.push("getMyTravelLog", "addTravelLogEntry", "getTravelLogEntry", "removeTravelLogEntry", "createTravelLogPhotoUpload", "registerTravelLogPhoto", "getTravelLogPhoto", "removeTravelLogPhoto"); // F049–F051
 
 // Parámetros de ruta de cualquier operación (los manejadores leen solo el suyo).
 export const routeContext = () => ({
   params: Promise.resolve({
     registrationId: ID, grantId: ID, municipalityId: ID, categoryId: ID, experienceTypeId: ID, establishmentTypeId: ID, listingId: ID, versionId: ID, photoId: ID, requestId: ID,
-    travelRouteId: ID,
+    travelRouteId: ID, entryId: ID,
   }),
 });
 

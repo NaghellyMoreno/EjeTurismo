@@ -220,23 +220,30 @@ export const es = {
     alreadyRevoked: "Ese rol ya fue revocado o no está disponible.",
   },
   // B02 y B03: revocar mi autorización (D-018, D-019, D-023, D-134). Ningún texto lleva datos personales.
+  travelLog: {
+    mark: "Marcar como conocido",
+    open: "Mi bitácora",
+    added: "Agregaste este lugar a tu bitácora.",
+    duplicate: "Este lugar ya está en tu bitácora.",
+    unavailable: "Este lugar ya no se puede agregar a tu bitácora.",
+  },
   selfRevoke: {
     button: "Revocar mi autorización",
     // Frase de D-023, idéntica a `revocationNote` del aviso vigente.
     note: "El número de identidad se usa solo para verificar tu identidad y atender tu solicitud de registro como prestador.",
     confirm:
-      "¿Confirmas que revocas tu autorización? Se borrarán la vinculación de este chat, los datos de tu cuenta y, si tienes, tu registro como prestador con su número de identidad. Solo se conservará la prueba de que autorizaste y revocaste, sin tu número de identidad. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
+      "¿Confirmas que revocas tu autorización? Se borrarán la vinculación de este chat, los datos de tu cuenta y, si tienes, tu registro como prestador con su número de identidad. Solo se conservará la prueba de que autorizaste y revocaste, sin tu número de identidad. También se borrará tu bitácora viajera con sus fotos. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
     confirmButton: "Sí, revocar",
     cancelButton: "Cancelar",
     cancelled: "No se hizo ningún cambio. Tu autorización sigue vigente",
     revoked:
       "Revocaste tu autorización. Tus datos fueron eliminados. Si quieres volver a usar el bot, envía /start y acepta de nuevo el aviso de privacidad",
     confirmProvider:
-      "¿Confirmas que revocas tu autorización? Se borrarán tu número de identidad, tu registro como prestador y la vinculación de este chat, y perderás el rol de prestador. Solo se conservará la prueba de que autorizaste y revocaste, sin tu número de identidad. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
+      "¿Confirmas que revocas tu autorización? Se borrarán tu número de identidad, tu registro como prestador y la vinculación de este chat, y perderás el rol de prestador. Solo se conservará la prueba de que autorizaste y revocaste, sin tu número de identidad. También se borrará tu bitácora viajera con sus fotos. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
     confirmAdmin:
-      "¿Confirmas que revocas tu autorización? Perderás el rol de administrador y se borrarán la vinculación de este chat y los datos de tu cuenta. Solo se conservará la prueba de que autorizaste y revocaste, sin datos que te identifiquen. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
+      "¿Confirmas que revocas tu autorización? Perderás el rol de administrador y se borrarán la vinculación de este chat y los datos de tu cuenta. Solo se conservará la prueba de que autorizaste y revocaste, sin datos que te identifiquen. También se borrará tu bitácora viajera con sus fotos. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
     confirmProviderAdmin:
-      "¿Confirmas que revocas tu autorización? Se borrarán tu número de identidad, tu registro como prestador y la vinculación de este chat, y perderás tus dos roles: el de prestador y el de administrador. Solo se conservará la prueba de que autorizaste y revocaste, sin tu número de identidad. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
+      "¿Confirmas que revocas tu autorización? Se borrarán tu número de identidad, tu registro como prestador y la vinculación de este chat, y perderás tus dos roles: el de prestador y el de administrador. Solo se conservará la prueba de que autorizaste y revocaste, sin tu número de identidad. También se borrará tu bitácora viajera con sus fotos. Para volver a usar el bot tendrás que aceptar de nuevo el aviso de privacidad",
     // `detail` del 409 `principal_admin_protected` por HTTP.
     principalProtected: "Eres el administrador principal, por eso no puedes revocar tu autorización. No se borró ni se cambió nada",
     // `detail` del 409 `last_admin_protected` por HTTP.

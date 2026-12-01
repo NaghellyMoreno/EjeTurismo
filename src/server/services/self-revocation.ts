@@ -4,6 +4,8 @@ import type { Config } from "@/server/config";
 import { es } from "@/bot/texts/es";
 import { AppError, type FieldError } from "@/server/errors";
 import type { Channel } from "./consent";
+import { getStorage, type PhotoStorage } from "@/server/storage";
+import { drainTravelLogDeletions } from "./travel-log";
 import type { Db } from "./types";
 
 // Plantillas de B20 (F037). Los payloads van vacíos: ningún dato del visitante ni del prestador (invariante 7).
@@ -66,6 +68,7 @@ export async function revokeMyAuthorization(
   channel: Channel,
   now: Date = new Date(),
   onQueued?: (notificationIds: string[]) => void,
+  storage: PhotoStorage = getStorage(),
 ): Promise<RevocationResult> {
   // Sin cuenta, 403 antes que 422.
   const exists = await db.selectFrom("accounts").select("id").where("telegram_user_id", "=", actor.telegramUserId).executeTakeFirst();
@@ -73,7 +76,7 @@ export async function revokeMyAuthorization(
   const errors = validate(rawBody);
   if (errors.length > 0) throw new AppError("validation_failed", 422, "Datos inválidos", errors);
 
-  const notificationIds = await db.transaction().execute(async (trx) => {
+  const { notificationIds, paths } = await db.transaction().execute(async (trx) => {
     // Bloqueo de la fila: dos revocaciones simultáneas se atienden una tras otra y la segunda ya no encuentra la cuenta.
     const account = await trx
       .selectFrom("accounts")
@@ -145,10 +148,15 @@ export async function revokeMyAuthorization(
       .execute();
     await trx.deleteFrom("notification_outbox").where("recipient_telegram_user_id", "=", actor.telegramUserId).execute();
     await trx.deleteFrom("role_grants").where("telegram_user_id", "=", actor.telegramUserId).execute();
+    // Serializa la cascada con reservas y altas de fotos de la misma cuenta.
+    await trx.selectFrom("travel_log_entries").select("id").where("account_id", "=", account.id).orderBy("id").forUpdate().execute();
+    const media = await trx.selectFrom("travel_log_photo_uploads as media").innerJoin("travel_log_entries as entry", "entry.id", "media.entry_id")
+      .select("media.pathname").where("entry.account_id", "=", account.id).execute();
     await trx.deleteFrom("accounts").where("id", "=", account.id).execute();
-    return queued;
+    return { notificationIds: queued, paths: media.map((photo) => photo.pathname) };
   });
   onQueued?.(notificationIds);
+  await drainTravelLogDeletions(db, now, storage, paths);
 
   return { revokedAt: now.toISOString(), message: es.selfRevoke.revoked };
 }

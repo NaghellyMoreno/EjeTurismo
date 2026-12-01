@@ -51,7 +51,7 @@ t.bot.api.config.use((async (prev, method, payload) => {
 const press = (user: number, data: string) => t.send(callbackUpdate(data, { fromId: user }));
 const sent = () => t.calls.filter((c) => ["sendMessage", "sendPhoto", "sendMediaGroup"].includes(c.method)) as Call[];
 const sequence = () => sent().map((c) => c.method);
-const buttonsOf = (call: Call): Button[] => (call.payload.reply_markup?.inline_keyboard ?? []).flat();
+const buttonsOf = (call: Call): Button[] => (call.payload.reply_markup?.inline_keyboard ?? []).flat().filter((button: Button) => button.text !== es.travelLog.mark);
 const lastText = () => t.messages().at(-1)!.payload as any;
 const changed = (before: Awaited<ReturnType<typeof snapshotAll>>, after: Awaited<ReturnType<typeof snapshotAll>>) => changedTables(before, after).filter((table) => table !== "processed_updates");
 const pack = (uuid: string) => Buffer.from(uuid.replaceAll("-", ""), "hex").toString("base64url");

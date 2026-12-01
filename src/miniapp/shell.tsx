@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, House, LayoutGrid, Map as MapIcon, Plus, UserRound } from "lucide-react";
+import { BookOpen, FileText, House, LayoutGrid, Map as MapIcon, Plus, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -68,10 +68,11 @@ type Tab = { href: string; label: string; icon: typeof House; special?: boolean 
 function tabsFor(me: Me): Tab[] {
   const home: Tab = { href: "/", label: t.nav.home, icon: House };
   const map: Tab = { href: "/mapa", label: t.nav.map, icon: MapIcon };
+  const travelLog: Tab = { href: "/bitacora", label: t.nav.travelLog, icon: BookOpen };
   const account: Tab = { href: "/cuenta", label: t.nav.account, icon: UserRound };
-  if (me.roles.includes("admin")) return [home, { href: "/catalogos", label: t.nav.catalogs, icon: LayoutGrid }, { href: "/atractivos", label: t.nav.create, icon: Plus, special: true }, map, account];
-  if (me.roles.includes("provider")) return [home, { href: "/fichas", label: t.nav.listings, icon: FileText }, { href: "/fichas/nueva", label: t.nav.create, icon: Plus, special: true }, map, account];
-  return [home, map, account];
+  if (me.roles.includes("admin")) return [home, { href: "/catalogos", label: t.nav.catalogs, icon: LayoutGrid }, { href: "/atractivos", label: t.nav.create, icon: Plus, special: true }, map, travelLog, account];
+  if (me.roles.includes("provider")) return [home, { href: "/fichas", label: t.nav.listings, icon: FileText }, { href: "/fichas/nueva", label: t.nav.create, icon: Plus, special: true }, map, travelLog, account];
+  return [home, map, travelLog, account];
 }
 
 const isActive = (pathname: string, href: string) =>

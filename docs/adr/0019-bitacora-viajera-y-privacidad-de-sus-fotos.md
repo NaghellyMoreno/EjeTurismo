@@ -9,7 +9,7 @@ La bitácora guarda lugares de la plataforma que la persona marca como conocidos
 
 ## Decisión
 **Modelo.**
-- `travel_log_entries`: `id`, `account_id` (FK `accounts`, `ON DELETE CASCADE`), `listing_id` (FK `listings`, `ON DELETE CASCADE`), `marked_on` (`date`, `DEFAULT (now() AT TIME ZONE 'America/Bogota')::date`, sin privilegio de columna `INSERT` ni `UPDATE` para `eje_app`, así que la API no puede fijarla, D-231), `created_at`. Único `(account_id, listing_id)` (sin duplicados). Disparador al insertar: la ficha tiene versión `published` (D-214).
+- `travel_log_entries`: `id`, `account_id` (FK `accounts`, `ON DELETE CASCADE`), `listing_id` (FK `listings`, `ON DELETE CASCADE`), `marked_on` (`date`, generada desde `created_at` en `America/Bogota`, sin privilegio de columna `INSERT` ni `UPDATE` para `eje_app`, así que la API no puede fijarla, D-231), `created_at`. Único `(account_id, listing_id)` (sin duplicados). Disparador al insertar: la ficha tiene versión `published` (D-214).
 - `travel_log_photos`: `id`, `entry_id` (FK `CASCADE`), `blob_pathname` (único), `content_type` (`image/jpeg`, `image/png`), `size_bytes` (CHECK de 1 a 5 000 000), `position`, `created_at`. Disparador con bloqueo de la entrada: como máximo 5 por entrada (D-214).
 - `travel_log_photo_uploads`: `id`, `entry_id` (FK `CASCADE`), `pathname`, `declared_size`, `content_type`, `expires_at`, `registered_at`. Cuenta para la cuota de la bitácora mientras no vence (ADR 0020).
 - Ninguna de las tres tablas guarda el ID de Telegram ni datos de la ficha; la dueña es la cuenta por `travel_log_entries.account_id`.
@@ -21,7 +21,7 @@ La bitácora guarda lugares de la plataforma que la persona marca como conocidos
 
 **Fotos privadas.**
 - Mismo almacén privado de Vercel Blob y mismo mecanismo que las fichas (ADR 0009): URL firmada de subida emitida tras verificar la dueña, la entrada, el límite de 5, el tamaño y la cuota; registro con verificación del tamaño real y la firma de bytes; borrado del archivo si el registro falla.
-- Prefijo propio `travel-log/<entry_id>/<uuid>.<ext>`, sin ID de Telegram ni nombre del lugar. Lectura solo con URL firmada de corta vigencia, que emite `getTravelLogEntry` después de verificar la dueña. La dirección del archivo sin firma no da acceso (almacén privado; F051, paso 5).
+- Prefijo propio `travel-log/<entry_id>/<uuid>.<ext>`, sin ID de Telegram ni nombre del lugar. La lectura pasa por la API, que vuelve a verificar el consentimiento y la propiedad en cada solicitud. La URL firmada de Blob queda en el servidor, y la respuesta de imagen usa `Cache-Control: private, no-store` (F051, paso 5).
 - Las fotos de la bitácora no aparecen en la ficha, el mapa, la exploración ni la revisión (D-214): ninguna consulta pública lee estas tablas, y ningún esquema público tiene campos de la bitácora.
 - No se envían a Telegram: el bot no muestra la bitácora (D-218), así que no hay `telegram_file_id`.
 - La subida no lleva un campo de declaración; la Mini App muestra el recordatorio junto al botón (D-233; texto en el contrato de F050).
@@ -39,4 +39,4 @@ La bitácora guarda lugares de la plataforma que la persona marca como conocidos
 ## Consecuencias
 - Más fácil: borrar la cuenta borra en cascada toda la bitácora en la base (revocación y eliminación del 31 de enero de 2027, ADR 0021).
 - Más difícil: los archivos de Blob no se borran en cascada; los servicios los borran después de confirmar la transacción y el mantenimiento recoge los que queden.
-- Una URL firmada de lectura sirve a quien la tenga mientras no vence; por eso su vigencia es corta y no se registra en los registros técnicos.
+- La lectura de cada foto pasa por el servidor y requiere la sesión de su dueña. La aplicación nunca entrega a la Mini App la firma de lectura de Blob. Al quitar un lugar o una foto, la transacción registra las rutas de Blob pendientes de borrar. El mantenimiento conserva ese trabajo hasta que venza cualquier enlace de subida emitido.

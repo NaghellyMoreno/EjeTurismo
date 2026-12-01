@@ -192,7 +192,10 @@ function VisitorHome({ me }: { me: Me }) {
 // Inicio según el rol que informa `getMe`; nada de rol viene del cliente (HU-006 criterio 4).
 export function HomePanel({ me, api }: { me: Me; api: Api | null }) {
   const view = homeView(me);
-  if (view === "role-admin") return <AdminHome api={api} />;
-  if (view === "role-provider") return <ProviderHome api={api} />;
-  return <VisitorHome me={me} />;
+  return (
+    <>
+      {view === "role-admin" ? <AdminHome api={api} /> : view === "role-provider" ? <ProviderHome api={api} /> : <VisitorHome me={me} />}
+      <Link href="/bitacora" className="textlink">Mi bitácora</Link>
+    </>
+  );
 }

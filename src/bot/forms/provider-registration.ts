@@ -34,6 +34,7 @@ import { handleHistoryCallback, isHistoryCallback } from "../history";
 import { mapAppUrl } from "../map-button";
 import { handleReviewCallback, handleReviewUpdate, isMyListingsCallback, isReviewCallback, isReviewSession, MY_LISTINGS, showMyListings } from "../review";
 import { addSelfRevokeButton, handleSelfRevokeCallback, isSelfRevokeCallback, withSelfRevoke } from "../self-revoke";
+import { handleTravelLogCallback } from "../travel-log";
 import { send } from "../send";
 import { es } from "../texts/es";
 
@@ -144,6 +145,7 @@ export async function handleAccountUpdate(ctx: Context, deps: FormDeps, actor: A
   const now = deps.now();
   const info = await getAccountContext(db, config, accountId, actor.telegramUserId);
   const callback = ctx.callbackQuery?.data;
+  if (await handleTravelLogCallback(ctx, deps, actor, callback)) return;
   // D-101: el principal queda reflejado en `role_grants` en su siguiente actualización si falta la fila.
   if (info.isPrincipalAdmin) await ensurePrincipalGrant(db, config, actor.telegramUserId, now);
   // B19 (F030): solicitud de información. Cualquier cuenta con el aviso vigente; el servicio vuelve a verificarlo todo al crear.

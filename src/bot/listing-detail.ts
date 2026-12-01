@@ -4,6 +4,7 @@ import { logError } from "@/server/observability/logger";
 import { downloadPublishedPhoto, type PublicListingDetail } from "@/server/services";
 import { pack, parseRecommendationOrigin, parseRouteOrigin, recommendationOrigin, requestStartData, routeViewData } from "./callback-ids";
 import { buildLocationKeyboard } from "./location-keyboard";
+import { markTravelLogData } from "./travel-log";
 import { send } from "./send";
 import { es } from "./texts/es";
 
@@ -75,6 +76,7 @@ export async function showListingDetail(ctx: Context, detail: PublicListingDetai
   // B19 (F030): solo las fichas que aceptan solicitudes (el backend lo calcula; también para el dueño, D-184).
   if (detail.acceptsRequests) keyboard.row().text(es.informationRequest.button, requestStartData(detail.id, origin));
   for (const place of places) keyboard.row().text(place.name, `exp:d:${pack(place.id)}:${placeOrigin}`);
+  if (ctx.chat?.type === "private") keyboard.row().text(es.travelLog.mark, markTravelLogData(detail.id));
   if (route) keyboard.row().text(es.travelRoutes.backToRoute, routeViewData(route.routeId, route.page));
   else keyboard.row().text(es.explore.back, back);
   for (const [index, text] of messages.entries()) await send(ctx, text, index === messages.length - 1 ? keyboard : undefined);

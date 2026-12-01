@@ -275,6 +275,39 @@ export interface ListingVersionRecommendationsTable {
   recommended_listing_id: string;
 }
 
+export interface TravelLogEntriesTable {
+  id: Generated<string>;
+  account_id: string;
+  listing_id: string;
+  created_at: DefaultedTimestamp;
+  marked_on: ColumnType<string, never, never>;
+}
+
+export interface TravelLogPhotoUploadsTable {
+  id: string;
+  entry_id: string;
+  pathname: string;
+  content_type: "image/jpeg" | "image/png";
+  declared_size: number;
+  expires_at: Timestamp;
+  registered_at: Timestamp | null;
+}
+
+export interface TravelLogPhotosTable {
+  id: string;
+  entry_id: string;
+  blob_pathname: string;
+  content_type: "image/jpeg" | "image/png";
+  size_bytes: number;
+  position: number;
+  created_at: DefaultedTimestamp;
+}
+
+export interface TravelLogDeletionsTable {
+  pathname: string;
+  retry_until: Timestamp;
+}
+
 export interface Database {
   privacy_notice_versions: PrivacyNoticeVersionsTable;
   accounts: AccountsTable;
@@ -300,6 +333,10 @@ export interface Database {
   listing_photos: ListingPhotosTable;
   listing_version_recommendations: ListingVersionRecommendationsTable;
   photo_uploads: PhotoUploadsTable;
+  travel_log_entries: TravelLogEntriesTable;
+  travel_log_photo_uploads: TravelLogPhotoUploadsTable;
+  travel_log_photos: TravelLogPhotosTable;
+  travel_log_deletions: TravelLogDeletionsTable;
   travel_routes: TravelRoutesTable;
   travel_route_stops: TravelRouteStopsTable;
 }

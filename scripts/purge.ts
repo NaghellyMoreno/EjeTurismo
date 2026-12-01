@@ -23,9 +23,12 @@ if (mode === "--run" && !local) fail("purge:run solo actúa sobre una base local
 const WHOLE_TABLES = [
   "accounts", "bot_sessions", "rate_limit_counters", "role_grants", "consent_events", "provider_registrations",
   "information_requests", "information_request_replies", "information_request_status_events", "audit_events",
+  "travel_log_entries", "travel_log_photos",
   "listing_status_events", "notification_outbox", "processed_updates", "businesses",
 ];
 const PROVIDER_COUNTS: Record<string, string> = {
+  travel_log_photo_uploads: "select count(*) from app.travel_log_photo_uploads where registered_at is null",
+  travel_route_stops: "select count(*) from app.travel_route_stops s join app.listings l on l.id = s.listing_id where l.kind <> 'attraction'",
   listings: "select count(*) from app.listings where kind <> 'attraction'",
   listing_versions: "select count(*) from app.listing_versions v join app.listings l on l.id = v.listing_id where l.kind <> 'attraction'",
   listing_photos: "select count(*) from app.listing_photos p join app.listing_versions v on v.id = p.version_id join app.listings l on l.id = v.listing_id where l.kind <> 'attraction'",
