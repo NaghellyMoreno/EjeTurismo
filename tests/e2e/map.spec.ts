@@ -1649,3 +1649,269 @@ for (const [label, userId, view, count] of [
     await expect(home.getByRole("link", { name: "Mi bitácora", exact: true })).toHaveCount(count);
   });
 }
+
+// ---- Grupo de marcadores superpuestos (criterios 10a a 10e; D-269, D-274) -------------------------------------
+
+// A zoom 19 en la latitud de A: 1 px son 0,00000268 grados de longitud; las distancias en px son aproximadas.
+const east = (degrees: number): Point => ({ ...A, longitude: A.longitude + degrees });
+const north = (degrees: number): Point => ({ ...A, latitude: A.latitude + degrees });
+
+const entries = (page: Page) => popup(page).getByRole("listitem");
+const entryNames = (page: Page) => entries(page).locator("strong");
+const marker = (page: Page, name: string) => page.getByAltText(name, { exact: true });
+
+// Ficha publicada con su propio enlace de Google Maps.
+async function placeWithUrl(name: string, coordinates: Point, mapsUrl: string, municipalityId?: string) {
+  const { versionId } = await place(name, coordinates, { municipalityId });
+  await owner.query("update app.listing_versions set maps_url = $2 where id = $1", [versionId, mapsUrl]);
+}
+
+// Punto del marcador cuando el mapa está quieto (la ventana lo desplaza y el zoom lo anima).
+async function restingAnchor(locator: Locator) {
+  let previous = await anchor(locator);
+  await expect
+    .poll(async () => {
+      await locator.page().waitForTimeout(150);
+      const current = await anchor(locator);
+      const moved = Math.abs(current.x - previous.x) + Math.abs(current.y - previous.y);
+      previous = current;
+      return moved;
+    })
+    .toBe(0);
+  return previous;
+}
+
+// Distancia en pantalla entre los puntos de dos marcadores.
+async function apart(page: Page, first: string, second: string) {
+  const [a, b] = [await restingAnchor(marker(page, first)), await restingAnchor(marker(page, second))];
+  return { x: Math.abs(a.x - b.x), y: Math.abs(a.y - b.y) };
+}
+const about = (actual: number, expected: number) => expect(Math.abs(actual - expected), `${actual} px, se esperaban cerca de ${expected}`).toBeLessThanOrEqual(1.5);
+
+// Toca el cuerpo del ícono, a `dx` px de su centro. Con `unique`, ese punto debe ser del marcador y de ningún otro encima.
+async function tapMarker(page: Page, name: string, { dx = 0, unique = false } = {}) {
+  const point = await restingAnchor(marker(page, name));
+  const [x, y] = [point.x + dx, point.y - 20];
+  if (unique) expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.getAttribute("alt"), [x, y])).toBe(name);
+  // Chromium agrupa pulsaciones táctiles próximas en un doble toque si no se separan.
+  await page.waitForTimeout(350);
+  await page.touchscreen.tap(x, y);
+}
+
+// Arrastra el mapa hasta dejar el marcador en su centro: la ventana lo desplaza y al acercar puede quedar fuera de la vista o bajo
+// la atribución.
+async function centreOn(page: Page, name: string) {
+  const [view, point] = [await box(map(page)), await restingAnchor(marker(page, name))];
+  await drag(page, view.x + view.width / 2 - point.x, view.y + view.height / 2 + 20 - point.y);
+  await restingAnchor(marker(page, name));
+}
+
+async function closePopup(page: Page) {
+  await page.waitForTimeout(350);
+  await button(popup(page), T.close).tap();
+  await expect(popup(page)).toHaveCount(0);
+}
+
+// Hay una sola ventana y lista exactamente estas fichas, en este orden.
+async function expectGroup(page: Page, names: string[]) {
+  await expect(popup(page)).toHaveCount(1);
+  await expect(entryNames(page)).toHaveText(names);
+}
+
+async function openAtLimit(page: Page, count: number, userId: number = PEOPLE.visitor) {
+  await intercept(page);
+  await open(page, userId, { openLink: true });
+  await ready(page, count);
+  await zoomToLimit(page, T.zoomIn);
+  await expect(markers(page)).toHaveCount(count);
+}
+
+test.describe("grupo de marcadores superpuestos", () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+
+  test("10a: la ventana del punto superpuesto lista solo las dos casi coincidentes, cada una con sus datos y su enlace", async ({ page }) => {
+    const second = await addMunicipality(owner, "Municipio Ficticio Segundo");
+    const third = await addMunicipality(owner, "Municipio Ficticio Tercero");
+    const [first, last, separate] = ["Ábside Casi Coincidente", "Zaguán Casi Coincidente", "Lugar Separado"];
+    const url = { first: "https://maps.app.goo.gl/FicticioAbside", last: "https://maps.app.goo.gl/FicticioZaguan", separate: "https://maps.app.goo.gl/FicticioSeparado" };
+    // Sembradas en un orden distinto al de la API.
+    await placeWithUrl(last, A, url.last, second);
+    await placeWithUrl(separate, north(0.00015), url.separate, third);
+    await placeWithUrl(first, east(0.000008), url.first);
+    await openAtLimit(page, 3);
+    about((await apart(page, first, last)).x, 3);
+    about((await apart(page, separate, last)).y, 56);
+
+    await tapMarker(page, last);
+    await expectGroup(page, [first, last]);
+    await expect(entries(page)).toHaveCount(2);
+    const expected = [[first, MUNICIPALITY_NAME, url.first], [last, "Municipio Ficticio Segundo", url.last]];
+    for (const [index, [name, municipality, mapsUrl]] of expected.entries()) {
+      const entry = entries(page).nth(index);
+      await expect(entry.locator("strong")).toHaveText(name);
+      await expect(entry.locator("span")).toHaveText(municipality);
+      await expect(entry.getByRole("link")).toHaveText([T.location]);
+      await expect(entry.getByRole("link")).toHaveAttribute("href", mapsUrl);
+    }
+    // Nada más que lo permitido en el criterio 15.
+    await expect(popup(page).getByRole("link")).toHaveCount(2);
+    await expect(popup(page).getByRole("button")).toHaveCount(1);
+    await expect(popup(page).locator("img, input, select, textarea, button")).toHaveCount(0);
+    const text = (await popup(page).innerText()).replace("×", "").replace(/\s+/g, " ").trim();
+    expect(text).toBe(expected.map(([name, municipality]) => `${name} ${municipality} ${T.location}`).join(" "));
+
+    for (const index of [0, 1]) {
+      await page.waitForTimeout(350);
+      await entries(page).nth(index).getByRole("link").tap();
+      await expect.poll(() => links(page)).toEqual(expected.slice(0, index + 1).map(([, , mapsUrl]) => mapsUrl));
+    }
+    await page.waitForTimeout(350);
+    expect(await links(page)).toEqual([url.first, url.last]);
+    await closePopup(page);
+
+    await tapMarker(page, separate, { unique: true });
+    await expectGroup(page, [separate]);
+    await expect(location(page)).toHaveAttribute("href", url.separate);
+  });
+
+  test("10b (a): en una cadena de tres, abrir cualquiera lista las mismas tres", async ({ page }) => {
+    // El orden de la API (por nombre) no es el de izquierda a derecha ni el de siembra.
+    const [left, middle, right] = ["Beta Izquierda", "Gamma Centro", "Alfa Derecha"];
+    await place(middle, east(0.000054));
+    await place(left, A);
+    await place(right, east(0.000108));
+    await openAtLimit(page, 3);
+    about((await apart(page, left, middle)).x, 20);
+    about((await apart(page, middle, right)).x, 20);
+    expect((await apart(page, left, right)).x, "los extremos no se tocan").toBeGreaterThanOrEqual(32);
+
+    const group = [right, left, middle];
+    await tapMarker(page, left, { dx: -10, unique: true });
+    await expectGroup(page, group);
+    await closePopup(page);
+    await tapMarker(page, right, { dx: 10, unique: true });
+    await expectGroup(page, group);
+    await closePopup(page);
+    await marker(page, middle).press("Enter");
+    await expectGroup(page, group);
+  });
+
+  for (const [label, offset, axis, px, together] of [
+    ["10b (b): a 28 px en horizontal se listan juntas", east(0.000075), "x", 28, true],
+    ["10b (b): a 37 px en horizontal cada una muestra solo la suya", east(0.0001), "x", 37, false],
+    ["10b (c): a 36 px en vertical se listan juntas", north(0.000096), "y", 36, true],
+    ["10b (c): a 44 px en vertical cada una muestra solo la suya", north(0.000118), "y", 44, false],
+  ] as const) {
+    test(label, async ({ page }) => {
+      const names = ["Faro Ficticio Uno", "Faro Ficticio Dos"];
+      const ordered = [names[1], names[0]]; // "Dos" va antes que "Uno" en la API
+      await place(names[0], A);
+      await place(names[1], offset);
+      await openAtLimit(page, 2);
+      about((await apart(page, names[0], names[1]))[axis], px);
+      for (const [index, name] of names.entries()) {
+        if (index > 0) await closePopup(page);
+        await tapMarker(page, name, { unique: true });
+        await expectGroup(page, together ? ordered : [name]);
+      }
+    });
+  }
+
+  const NEAR = ["Ábside Vecino", "Mirador Vecino"];
+  // Dos fichas a unos 23 px en el encuadre inicial (zoom 15) y a unos 47 px tras acercar una vez.
+  async function openNear(page: Page) {
+    await place(NEAR[1], east(0.001));
+    await place(NEAR[0], A);
+    await intercept(page);
+    const calls = requests(page);
+    await open(page);
+    await ready(page, 2);
+    expect([...new Set(calls.tiles().map((t) => t.z))]).toEqual([15]);
+    about((await apart(page, NEAR[0], NEAR[1])).x, 23);
+  }
+  async function zoomOnce(page: Page, name: string, px: number) {
+    await page.waitForTimeout(350);
+    await button(page, name).tap();
+    await expect
+      .poll(async () => {
+        const [first, second] = await Promise.all(NEAR.map((name) => anchor(marker(page, name))));
+        return Math.abs(Math.abs(second.x - first.x) - px);
+      })
+      .toBeLessThanOrEqual(1.5);
+  }
+
+  test("10c: el grupo se recalcula al acercar y al alejar, sin fusionar los marcadores", async ({ page }) => {
+    await openNear(page);
+    await expect(markers(page)).toHaveCount(2);
+    await tapMarker(page, NEAR[0]);
+    await expectGroup(page, NEAR);
+    await closePopup(page);
+
+    await zoomOnce(page, T.zoomIn, 47);
+    await expect(markers(page)).toHaveCount(2);
+    for (const name of NEAR) {
+      await centreOn(page, name);
+      await tapMarker(page, name, { unique: true });
+      await expectGroup(page, [name]);
+      await closePopup(page);
+    }
+
+    await zoomOnce(page, T.zoomOut, 23);
+    await expect(markers(page)).toHaveCount(2);
+    for (const name of NEAR) {
+      // El que queda encima tapa parte del otro: se toca el borde exterior de cada uno.
+      await centreOn(page, name);
+      await tapMarker(page, name, { dx: name === NEAR[0] ? -12 : 12, unique: true });
+      await expectGroup(page, NEAR);
+      await closePopup(page);
+    }
+  });
+
+  test("10d: la ventana abierta no cambia al acercar; al volver a abrirla muestra solo la ficha", async ({ page }) => {
+    await openNear(page);
+    await tapMarker(page, NEAR[0]);
+    await expectGroup(page, NEAR);
+
+    await zoomOnce(page, T.zoomIn, 47);
+    await page.waitForTimeout(500);
+    await expectGroup(page, NEAR);
+    await closePopup(page);
+
+    await centreOn(page, NEAR[1]);
+    await tapMarker(page, NEAR[1], { unique: true });
+    await expectGroup(page, [NEAR[1]]);
+  });
+
+  for (const [label, userId] of [["visitante", PEOPLE.visitor], ["prestador", PEOPLE.provider], ["administrador", PEOPLE.admin]] as const) {
+    test(`10e: seis fichas en puntos distintos caben en la ventana y todas se pueden pulsar (${label})`, async ({ page }) => {
+      const names = [0, 1, 2, 3, 4, 5].map(longName);
+      const urls = names.map((_, i) => `https://maps.app.goo.gl/FicticioGrupo${i}`);
+      // Sembradas del último al primero; en el mapa, de izquierda a derecha en el orden contrario al de la API.
+      for (let i = 5; i >= 0; i--) await placeWithUrl(names[i], east(0.000008 * (5 - i)), urls[i]);
+      await openAtLimit(page, 6, userId);
+      await expect(nav(page)).toBeVisible();
+      about((await apart(page, names[0], names[5])).x, 15);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+      // El último de la API queda a la izquierda: se toca su borde, donde no lo tapa ningún otro.
+      await tapMarker(page, names[5], { dx: -15, unique: true });
+      await expectGroup(page, names);
+      await popupFits(page);
+      const content = popup(page).locator(".leaflet-popup-content");
+      expect(await content.evaluate((e) => e.scrollHeight - e.clientHeight), "la lista obliga a desplazarse").toBeGreaterThan(0);
+      expect(await content.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+      for (const [index, entry] of (await entries(page).all()).entries()) {
+        await page.waitForTimeout(350);
+        await entry.getByRole("link", { name: T.location, exact: true }).tap();
+        await expect.poll(() => links(page)).toEqual(urls.slice(0, index + 1));
+        await popupFits(page);
+        expect(await overflow()).toBeLessThanOrEqual(0);
+      }
+      await expectGroup(page, names);
+      await button(popup(page), T.close).scrollIntoViewIfNeeded();
+      await popupFits(page);
+      await closePopup(page);
+      expect(await overflow()).toBeLessThanOrEqual(0);
+    });
+  }
+});
