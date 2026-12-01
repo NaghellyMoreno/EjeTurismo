@@ -44,9 +44,9 @@ const schema = z.object({
   PRINCIPAL_ADMIN_TELEGRAM_ID: z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
   // Dirección pública de la Mini App; el bot la usa para el botón "Abrir la Mini App" (F014). Sin ella, el botón no se ofrece.
   APP_BASE_URL: z.url().optional(),
-  // F020 (D-042): 5 MB por foto y 900 MB de cuota global del almacén; ambos configurables por entorno.
+  // F020 y D-250: 5 MB por foto y 600 MB de cuota para fotos de fichas, configurables por entorno.
   PHOTO_MAX_BYTES: z.coerce.number().int().positive().default(5_000_000),
-  BLOB_STORAGE_QUOTA_BYTES: z.coerce.number().int().positive().default(900_000_000),
+  BLOB_STORAGE_QUOTA_BYTES: z.coerce.number().int().positive().default(600_000_000),
 });
 
 export interface Config {

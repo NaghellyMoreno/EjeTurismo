@@ -57,7 +57,7 @@ TypeScript, Next.js (rutas API y Mini App), grammY (bot por webhook), PostgreSQL
    | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `PRINCIPAL_ADMIN_TELEGRAM_ID`, `TELEGRAM_INIT_DATA_MAX_AGE_SECONDS` |
    | Base de datos | `DATABASE_URL`, `DATABASE_MIGRATIONS_URL` |
    | PostgreSQL local (solo desarrollo) | `PG_BIN`, `LOCAL_PG_SUPERUSER_URL`, `LOCAL_DB_NAME`, `LOCAL_DATABASE_MIGRATIONS_URL` (valores típicos en `docs/adr/0014`) |
-   | Fotografías (Vercel Blob) | `BLOB_READ_WRITE_TOKEN`, `BLOB_STORE_ID`, `VERCEL_OIDC_TOKEN`, `BLOB_STORAGE_QUOTA_BYTES`, `PHOTO_MAX_BYTES` |
+   | Fotografías (Vercel Blob) | `BLOB_READ_WRITE_TOKEN`, `BLOB_STORE_ID`, `VERCEL_OIDC_TOKEN`, `BLOB_STORAGE_QUOTA_BYTES` (600 000 000 bytes para fotos de fichas, actualizar si el entorno aún fija 900 000 000), `PHOTO_MAX_BYTES` |
    | Datos sensibles | `IDENTITY_ENCRYPTION_KEY`, `IDENTITY_HASH_KEY` (base64 de 32 bytes, por ejemplo con `openssl rand -base64 32`), `BOT_SENSITIVE_DRAFT_TTL_SECONDS` |
    | Otras | `RATE_LIMITS` (JSON opcional), `CRON_SECRET`, `APP_BASE_URL`, `PORT` |
 

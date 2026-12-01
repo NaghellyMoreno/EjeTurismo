@@ -66,9 +66,9 @@ describe("dominio: firma, tipo y tamaño", () => {
     for (const body of [{}, { uploadId: "x" }, { uploadId: "6f9c2f0e-1111-4222-8333-444455556666", extra: 1 }, null]) expect(parsePhotoRegistration(body).ok).toBe(false);
   });
 
-  it("la configuración trae 5 000 000 bytes por foto y 900 000 000 de cuota por defecto, y los toma del entorno", () => {
+  it("la configuración trae 5 000 000 bytes por foto y 600 000 000 de cuota por defecto, y los toma del entorno", () => {
     const config = testConfig();
-    expect([config.photoMaxBytes, config.blobStorageQuotaBytes]).toEqual([5_000_000, 900_000_000]);
+    expect([config.photoMaxBytes, config.blobStorageQuotaBytes]).toEqual([5_000_000, 600_000_000]);
     expect(config.rateLimits.photo_upload).toEqual({ limit: 30, windowSeconds: 3600 });
     const custom = testConfig({ PHOTO_MAX_BYTES: "1000", BLOB_STORAGE_QUOTA_BYTES: "3000" });
     expect([custom.photoMaxBytes, custom.blobStorageQuotaBytes]).toEqual([1000, 3000]);
