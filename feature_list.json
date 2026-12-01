@@ -708,7 +708,7 @@
       "Con la identidad de A, enviar al backend como recomendación una ficha en borrador y un identificador inexistente y verificar que ambos se rechazan",
       "Con la identidad de una cuenta sin rol y sin sesión, enviar un cambio de recomendaciones y verificar que se rechaza"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F046",
