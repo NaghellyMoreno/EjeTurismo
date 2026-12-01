@@ -282,3 +282,5 @@ Solo se agregan filas al final, con `>>`. Ninguna fila se edita, se borra ni se 
 | D-276 | 5 | 1 | F048: dudas 1 a 7 en la opción recomendada (A) de contracts/F048.md; architect ajusta M15 y ADR 0017 por 1 y 2 | 2026-12-01 |
 | D-277 | 5 | 1 | F049: dudas 8 a 12 en la opción recomendada (A) de contracts/F049.md, incluido el botón «Agregar a mi bitácora» | 2026-12-01 |
 | D-278 | 5 | 1 | F050: dudas 13 a 20 en la opción recomendada (A) de contracts/F050.md; la foto por ruta autenticada se acepta y architect ratifica openapi, arquitectura y ADR 0019, y ajusta la ADR 0020 por la constante de 5 000 000 bytes | 2026-12-01 |
+| D-279 | 5 | 2 | F050: la respuesta en flujo de la foto de la bitácora (fotos de hasta 5 000 000 bytes, límite de 4,5 MB de Vercel) entra en F050 antes de evaluarla | 2026-12-01 |
+| D-280 | 5 | 2 | F050: se autoriza editar las filas 4, 6 y 7 de las pruebas preexistentes de F049, sin quitar casos | 2026-12-01 |
