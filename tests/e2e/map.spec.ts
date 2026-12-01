@@ -1578,3 +1578,54 @@ test("F048: el aviso anterior impide usar Cerca de mí", async ({ page }) => {
   await expect(page).toHaveURL("/");
   await expect(button(page, "Cerca de mí")).toHaveCount(0);
 });
+
+test.describe("marcadores superpuestos al tacto", () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+
+  test("dos fichas casi coincidentes se pueden elegir incluso con el zoom máximo", async ({ page }) => {
+    await place("Ábside Cercano", A);
+    await place("Mirador Cercano", { ...A, longitude: A.longitude + 0.000008 });
+    await place("Lugar Separado", { ...A, latitude: A.latitude + 0.00015 });
+    await intercept(page);
+    await open(page, PEOPLE.visitor, { openLink: true });
+    await ready(page, 3);
+    await zoomToLimit(page, T.zoomIn);
+    const point = await anchor(page.getByAltText("Ábside Cercano"));
+    await page.touchscreen.tap(point.x, point.y - 20);
+    const entries = popup(page).getByRole("listitem");
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText("Ábside Cercano");
+    await expect(entries.nth(1)).toContainText("Mirador Cercano");
+    await expect(entries.nth(0)).toContainText(MUNICIPALITY_NAME);
+    await expect(entries.nth(1)).toContainText(MUNICIPALITY_NAME);
+    for (const [index, entry] of (await entries.all()).entries()) {
+      // Chromium agrupa pulsaciones táctiles próximas en un doble toque si no se separan.
+      await page.waitForTimeout(350);
+      await entry.getByRole("link", { name: T.location }).tap();
+      await expect.poll(() => links(page)).toEqual(Array.from({ length: index + 1 }, () => MAPS_URL));
+    }
+    await popupFits(page);
+  });
+
+  test("al acercar el mapa, las fichas que dejan de solaparse vuelven a abrirse por separado", async ({ page }) => {
+    await place("Ábside Cercano", A);
+    await place("Mirador Cercano", { ...A, longitude: A.longitude + 0.001 });
+    await intercept(page);
+    await open(page);
+    await ready(page, 2);
+    const first = page.getByAltText("Ábside Cercano");
+    const point = await anchor(first);
+    await page.touchscreen.tap(point.x, point.y - 20);
+    await expect(popup(page).getByRole("listitem")).toHaveCount(2);
+    await button(popup(page), T.close).tap();
+    await expect(popup(page)).toHaveCount(0);
+    await button(page, T.zoomIn).click();
+    await expect.poll(async () => {
+      const [left, right] = await Promise.all([box(first), box(page.getByAltText("Mirador Cercano"))]);
+      return right.x - left.x;
+    }).toBeGreaterThan(32);
+    await first.press("Enter");
+    await expect(popup(page).getByRole("listitem")).toHaveCount(1);
+    await expect(popup(page)).toContainText("Ábside Cercano");
+  });
+});

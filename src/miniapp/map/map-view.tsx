@@ -36,7 +36,7 @@ const textElement = (tag: "strong" | "span", text: string) => {
   return element;
 };
 
-// Ventana del marcador (D-219): nombre, municipio y enlace de Google Maps de cada ficha de ese punto, sin abrir el detalle.
+// Ventana del marcador (D-219): nombre, municipio y enlace de Google Maps de cada ficha del grupo, sin abrir el detalle.
 // Se arma con `textContent`: los nombres nunca se interpretan como marcado.
 function popupContent(places: Marker[]): HTMLElement {
   const list = document.createElement("ul");
@@ -49,7 +49,33 @@ function popupContent(places: Marker[]): HTMLElement {
   return list;
 }
 
-const pointKey = ({ coordinates }: Marker) => `${coordinates.latitude},${coordinates.longitude}`;
+type MapPlace = { place: Marker; layer: L.Marker };
+
+function overlappingPlaces(markers: MapPlace[], selected: MapPlace): Marker[] {
+  const boundsOf = ({ layer }: MapPlace) => layer.getElement()?.getBoundingClientRect();
+  const selectedBounds = boundsOf(selected);
+  if (!selectedBounds) return [selected.place];
+
+  const remaining = new Map(markers.flatMap((marker) => {
+    const bounds = boundsOf(marker);
+    return marker !== selected && bounds ? [[marker, bounds] as const] : [];
+  }));
+  const group = new Set([selected]);
+  const joined = [selectedBounds];
+
+  // Sigue los solapamientos consecutivos para que tocar cualquier icono del grupo dé la misma lista.
+  for (const bounds of joined) {
+    for (const [marker, candidate] of remaining) {
+      if (bounds.right <= candidate.left || candidate.right <= bounds.left ||
+          bounds.bottom <= candidate.top || candidate.bottom <= bounds.top) continue;
+      remaining.delete(marker);
+      group.add(marker);
+      joined.push(candidate);
+    }
+  }
+
+  return markers.filter((marker) => group.has(marker)).map(({ place }) => place);
+}
 
 // M14 (F047): mapa de Leaflet con un marcador por ficha. Las imágenes son lo único que se pide al proveedor, solo las de la zona
 // visible y con el origen como referente (ADR 0017, D-238).
@@ -155,15 +181,15 @@ export default function MapView({ markers }: { markers: Marker[] }) {
     });
 
     const icon = L.icon({ iconUrl: "/map-marker.svg", iconSize: [32, 40], iconAnchor: [16, 40], popupAnchor: [0, -36] });
-    // Sin `Map.groupBy`: no está en las vistas web de teléfonos antiguos.
-    const places = new Map<string, Marker[]>();
-    for (const marker of markers) places.set(pointKey(marker), [...(places.get(pointKey(marker)) ?? []), marker]);
-    for (const marker of markers) {
-      const { latitude, longitude } = marker.coordinates;
-      L.marker([latitude, longitude], { icon, alt: marker.name })
-        // Fichas en el mismo punto exacto: la ventana de cualquiera las lista todas (D-268, P4).
-        .bindPopup(popupContent(places.get(pointKey(marker))!), { maxWidth: 190, autoPanPaddingTopLeft: [60, 10], autoPanPaddingBottomRight: [10, 30] })
-        .addTo(map);
+    const places = markers.map((place) => {
+      const { latitude, longitude } = place.coordinates;
+      return { place, layer: L.marker([latitude, longitude], { icon, alt: place.name }).addTo(map) };
+    });
+    for (const marker of places) {
+      // Se calcula al abrir la ventana, con el tamaño y el zoom actuales. Cada ficha conserva su marcador.
+      marker.layer.bindPopup(() => popupContent(overlappingPlaces(places, marker)), {
+        maxWidth: 190, autoPanPaddingTopLeft: [60, 10], autoPanPaddingBottomRight: [10, 30],
+      });
     }
     map.on("popupopen", ({ popup }) => popup.getElement()?.querySelector(".leaflet-popup-close-button")?.setAttribute("aria-label", t.close));
 
