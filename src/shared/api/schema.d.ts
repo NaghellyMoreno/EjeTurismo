@@ -1065,7 +1065,8 @@ export interface paths {
         };
         /**
          * Ver un lugar de mi bitácora con sus fotos
-         * @description Las fotos se leen con sesión autenticada. Una entrada ajena o inexistente responde 403 `forbidden`
+         * @description Cada foto trae en `url` la dirección de `getTravelLogPhoto`, que se lee con la sesión de la dueña; la respuesta no
+         *     contiene direcciones de Vercel Blob ni URL firmadas (D-278; ADR 0019). Una entrada ajena o inexistente responde 403 `forbidden`
          *     sin revelar si existe; no hay excepción para prestadores ni administradores (D-214; aviso, apartado 4; F051).
          */
         get: operations["getTravelLogEntry"];
@@ -1095,9 +1096,12 @@ export interface paths {
         /**
          * Pedir una URL firmada para subir una foto a un lugar de mi bitácora
          * @description Verifica la dueña de la entrada y comprueba: menos de 5 fotos en el lugar (D-214), tipo JPEG o PNG, hasta 5 000 000 bytes
-         *     por foto (D-214) y cuota de la bitácora (300 000 000 bytes en producción, D-216; `BLOB_TRAVEL_LOG_QUOTA_BYTES`, configurable
-         *     por entorno; sin cuota por persona, D-227). Errores 409 `photo_limit_exceeded` o `storage_quota_exceeded`; 422 por tipo o
-         *     tamaño. Límite de intentos por cuenta (429; ADR 0006). No lleva campo de declaración: la Mini App muestra el recordatorio
+         *     por foto (D-214; constante del servidor que no depende de `PHOTO_MAX_BYTES`, D-278) y cuota de la bitácora (300 000 000
+         *     bytes en producción, D-216; `BLOB_TRAVEL_LOG_QUOTA_BYTES`, configurable por entorno; sin cuota por persona, D-227; separada
+         *     de la cuota de fichas, ADR 0020). Errores 409 `photo_limit_exceeded` o `storage_quota_exceeded` (`detail` "Se alcanzó la
+         *     cuota de fotos de la bitácora."); 422 por tipo o tamaño. Límite de intentos: 30 por hora y cuenta (D-237; 429 con
+         *     `Retry-After`; ADR 0006) con el contador propio `travel_log_photo_upload`, independiente del de las fotos de fichas (D-278).
+         *     `maxSizeBytes` del ticket es el tamaño declarado. No lleva campo de declaración: la Mini App muestra el recordatorio
          *     sobre fotos con otras personas junto al botón (D-233). Entrada ajena o inexistente: 403.
          */
         post: operations["createTravelLogPhotoUpload"];
@@ -1137,7 +1141,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Leer una foto privada de mi bitácora */
+        /**
+         * Leer una foto privada de mi bitácora
+         * @description Ruta autenticada de lectura (D-278; ADR 0019): es la dirección que trae `TravelLogPhoto.url`. En cada solicitud verifica
+         *     la sesión (`Authorization: tma <initData>`), el aviso vigente (aviso anterior: 403 `consent_required`) y que la entrada
+         *     sea de la cuenta del actor. Otra cuenta (visitante, prestador o administrador) con el mismo `entryId` y `photoId`, o una
+         *     entrada inexistente: 403 `forbidden`, sin revelar si existe; foto inexistente en una entrada propia: 404 `not_found`. El
+         *     servidor lee el archivo del almacén privado y lo entrega en flujo (streaming), sin bufferizarlo, para no chocar con el
+         *     límite de 4,5 MB de respuesta de Vercel Functions con fotos de hasta 5 000 000 bytes. La dirección de Blob y su firma no
+         *     salen del servidor. Sin sesión no entrega la imagen (401).
+         */
         get: operations["getTravelLogPhoto"];
         put?: never;
         post?: never;
@@ -1672,7 +1685,7 @@ export interface components {
              * @enum {string}
              */
             contentType: "image/jpeg" | "image/png";
-            /** @description Tamaño declarado en bytes. Máximo por foto 5 MB (D-042), configurado en `PHOTO_MAX_BYTES`. */
+            /** @description Tamaño declarado en bytes. Máximo por foto 5 000 000 bytes (D-042, D-214). En fotos de fichas lo fija `PHOTO_MAX_BYTES` (5 000 000 por defecto); en la bitácora es una constante de 5 000 000 que no depende de `PHOTO_MAX_BYTES` (D-278; ADR 0020). */
             sizeBytes: number;
         };
         PhotoUploadTicket: {
@@ -2011,7 +2024,9 @@ export interface components {
             id: string;
             /**
              * Format: uri
-             * @description URL de lectura con autenticación y verificación de pertenencia en cada solicitud
+             * @description URL absoluta `{origen}/api/v1/me/travel-log/entries/{entryId}/photos/{photoId}` de `getTravelLogPhoto` (D-278; ADR 0019).
+             *     `{origen}` es `APP_BASE_URL` si está definida y, si no, el origen de la solicitud. Exige la sesión de la dueña en cada
+             *     lectura; no es una dirección de Vercel Blob ni una URL firmada y no vence, por eso no hay `urlExpiresAt`.
              */
             url: string;
             /** @enum {string} */
@@ -3842,6 +3857,8 @@ export interface operations {
             /** @description Imagen privada, sin caché */
             200: {
                 headers: {
+                    "Cache-Control": "private, no-store";
+                    "X-Content-Type-Options": "nosniff";
                     [name: string]: unknown;
                 };
                 content: {
