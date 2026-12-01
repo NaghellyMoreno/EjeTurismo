@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, type Locator, type Page, type Request, type Route, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, type Request, type Route, test } from "@playwright/test";
 import type { Pool } from "pg";
 import { ownerPool, resetDb } from "../helpers/db";
 import { CONTACT, MAPS_URL } from "../helpers/listing-data";
@@ -1914,4 +1914,521 @@ test.describe("grupo de marcadores superpuestos", () => {
       expect(await overflow()).toBeLessThanOrEqual(0);
     });
   }
+});
+
+// ---- F048: Cerca de mí ------------------------------------------------------------------------------------------
+// Ubicación simulada (contrato, convenciones): 9 decimales, fijada con `context.setGeolocation` o con un doble de la API.
+
+const HERE = { latitude: 5.068912374, longitude: -75.517412374 };
+const MEDELLIN = { latitude: 6.25, longitude: -75.56 };
+const SYDNEY = { latitude: -34.6, longitude: 151.2 };
+const NEARBY = { title: "Cerca de mí", loading: "Esperando tu ubicación…", denied: "No diste permiso para usar tu ubicación. Puedes seguir usando el mapa.", unavailable: "No pudimos obtener tu ubicación. Puedes seguir usando el mapa.", empty: T.empty };
+const here = HERE;
+// Formas que nunca deben salir del dispositivo: exacta, redondeada a 4, 3 y 2 decimales, y con coma.
+const LOCATION_FORMS = [here.latitude, here.longitude].flatMap((v) => {
+  const forms = [String(v), ...[4, 3, 2].map((d) => v.toFixed(d))];
+  return [...forms, ...forms.map((f) => f.replace(".", ","))];
+});
+
+type GeoMode = "real" | "manual" | "unsupported";
+// Doble de `navigator.geolocation`. "real" cuenta y delega en el navegador; "manual" guarda las solicitudes para que la prueba las
+// resuelva o las falle, y cumple `timeout` como lo haría el navegador (error de código 3); "unsupported" quita la API.
+async function geo(page: Page, mode: GeoMode) {
+  await page.addInitScript((m) => {
+    const state = { get: 0, watch: 0, options: [] as unknown[], pending: [] as { success: (p: unknown) => void; error: (e: unknown) => void; settled: boolean }[] };
+    (window as unknown as { __geo: typeof state }).__geo = state;
+    if (m === "unsupported") {
+      Object.defineProperty(navigator, "geolocation", { value: undefined, configurable: true });
+      return;
+    }
+    const real = { getCurrentPosition: navigator.geolocation.getCurrentPosition.bind(navigator.geolocation) };
+    navigator.geolocation.getCurrentPosition = (success, error, options) => {
+      state.get++;
+      state.options.push(options ?? null);
+      if (m === "real") return real.getCurrentPosition(success, error, options);
+      const entry = { success: success as (p: unknown) => void, error: (error ?? (() => undefined)) as (e: unknown) => void, settled: false };
+      state.pending.push(entry);
+      if (options?.timeout !== undefined) {
+        setTimeout(() => {
+          if (!entry.settled) {
+            entry.settled = true;
+            entry.error({ code: 3 });
+          }
+        }, options.timeout);
+      }
+    };
+    navigator.geolocation.watchPosition = () => {
+      state.watch++;
+      return 0;
+    };
+  }, mode);
+}
+type GeoState = { get: number; watch: number; options: unknown[] };
+const geoState = (page: Page) => page.evaluate(() => (window as unknown as { __geo: GeoState }).__geo).then((s) => ({ get: s.get, watch: s.watch, options: s.options }));
+const geoCalls = (page: Page) => geoState(page).then((s) => s.get + s.watch);
+const resolveGeo = (page: Page, index: number, point: Point) =>
+  page.evaluate(([i, p]) => {
+    const entry = (window as unknown as { __geo: { pending: { success: (v: unknown) => void; settled: boolean }[] } }).__geo.pending[i as number];
+    entry.settled = true;
+    entry.success({ coords: { ...(p as object), accuracy: 10 }, timestamp: Date.now() });
+  }, [index, point] as const);
+const failGeo = (page: Page, index: number, code: number) =>
+  page.evaluate(([i, c]) => {
+    const entry = (window as unknown as { __geo: { pending: { error: (v: unknown) => void; settled: boolean }[] } }).__geo.pending[i as number];
+    entry.settled = true;
+    entry.error({ code: c });
+  }, [index, code] as const);
+
+const nearbyButton = (page: Page) => button(page, NEARBY.title);
+const nearbyDialog = (page: Page) => page.getByRole("dialog", { name: NEARBY.title, exact: true });
+const nearbyItems = (page: Page) => nearbyDialog(page).getByRole("listitem");
+const MUNICIPALITY_TEXT = ` · ${MUNICIPALITY_NAME}`;
+// Zoom del mapa: el mayor nivel entre las imágenes pedidas en pantalla.
+const zoomLevel = (page: Page) =>
+  page.locator("img.leaflet-tile").evaluateAll((images) => Math.max(...images.map((i) => Number(/\/(\d+)\/\d+\/\d+\.png$/.exec((i as HTMLImageElement).src)?.[1] ?? 0))));
+async function mapStillWorks(page: Page, name: string) {
+  await expect(markers(page).first()).toBeVisible();
+  const before = await zoomLevel(page);
+  await button(page, T.zoomIn).click();
+  await expect.poll(() => zoomLevel(page)).toBeGreaterThan(before);
+  await markers(page).first().click();
+  await expect(popup(page)).toContainText(name);
+}
+async function openNearby(page: Page, context: BrowserContext, mode: GeoMode = "real", options: { grant?: boolean; userId?: number } = {}) {
+  await geo(page, mode);
+  await context.setGeolocation(here);
+  if (options.grant !== false) await context.grantPermissions(["geolocation"]);
+  await intercept(page);
+  await open(page, options.userId ?? PEOPLE.visitor);
+  await expect(nearbyButton(page)).toBeVisible();
+}
+
+test.describe("F048: permiso antes de leer (criterios 1 y 2)", () => {
+  test("1: moverse por el mapa no pide la ubicación; el toque la pide una vez y sin lectura continua", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await openNearby(page, context);
+    await ready(page, 1);
+    await button(page, T.zoomIn).click();
+    await page.mouse.move(200, 400);
+    await page.mouse.down();
+    await page.mouse.move(240, 430, { steps: 4 });
+    await page.mouse.up();
+    await markers(page).first().click({ force: true });
+    await expect(popup(page)).toBeVisible();
+    await button(popup(page), T.close).click();
+    expect(await geoState(page)).toMatchObject({ get: 0, watch: 0 });
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveCount(1);
+    expect(await geoState(page)).toMatchObject({ get: 1, watch: 0 });
+    await page.waitForTimeout(500);
+    expect(await geoState(page)).toMatchObject({ get: 1, watch: 0 });
+  });
+
+  test("2: mientras espera se ve el estado y a los 10 segundos el aviso de que no se pudo", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await page.clock.install();
+    await openNearby(page, context, "manual");
+    await nearbyButton(page).click();
+    await expect(nearbyDialog(page).getByRole("status")).toHaveText(NEARBY.loading);
+    expect((await geoState(page)).options).toEqual([{ timeout: 10000 }]);
+    await page.clock.fastForward(9_000);
+    await expect(nearbyDialog(page).getByRole("status")).toHaveText(NEARBY.loading);
+    await page.clock.fastForward(1_000);
+    await expect(nearbyDialog(page).getByRole("alert")).toHaveText(NEARBY.unavailable);
+    await expect(nearbyDialog(page).getByRole("status")).toHaveCount(0);
+  });
+});
+
+test.describe("F048: permiso negado y otras causas (criterios 3 a 5)", () => {
+  test("3: con el permiso negado se avisa, no hay lista y el mapa sigue funcionando", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await openNearby(page, context, "real", { grant: false });
+    await ready(page, 1);
+    await nearbyButton(page).click();
+    await expect(nearbyDialog(page).getByRole("alert")).toHaveText(NEARBY.denied);
+    await expect(nearbyItems(page)).toHaveCount(0);
+    await button(nearbyDialog(page), T.close).click();
+    await expect(nearbyDialog(page)).toHaveCount(0);
+    await mapStillWorks(page, "Lugar A");
+  });
+
+  const causes: [string, (page: Page) => Promise<void>][] = [
+    ["sin soporte de ubicación", async () => undefined],
+    ["posición no disponible", (page) => failGeo(page, 0, 2)],
+    ["tiempo agotado del navegador", (page) => failGeo(page, 0, 3)],
+  ];
+  for (const [label, cause] of causes) {
+    test(`4: ${label} muestra el aviso y el mapa sigue funcionando`, async ({ page, context }) => {
+      await place("Lugar A", A);
+      await openNearby(page, context, label === "sin soporte de ubicación" ? "unsupported" : "manual");
+      await ready(page, 1);
+      await nearbyButton(page).click();
+      await cause(page);
+      await expect(nearbyDialog(page).getByRole("alert")).toHaveText(NEARBY.unavailable);
+      await expect(nearbyItems(page)).toHaveCount(0);
+      await button(nearbyDialog(page), T.close).click();
+      await mapStillWorks(page, "Lugar A");
+    });
+  }
+
+  test("5: retirar el permiso con la lista abierta la oculta; pulsar de nuevo vuelve a pedir la ubicación", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await openNearby(page, context);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveCount(1);
+    const calls = (await geoState(page)).get;
+    await context.clearPermissions();
+    await expect(nearbyDialog(page).getByRole("alert")).toHaveText(NEARBY.denied);
+    await expect(nearbyItems(page)).toHaveCount(0);
+    await button(nearbyDialog(page), T.close).click();
+    await nearbyButton(page).click();
+    await expect.poll(async () => (await geoState(page)).get).toBe(calls + 1);
+    await expect(nearbyDialog(page).getByRole("alert")).toHaveText(NEARBY.denied);
+  });
+});
+
+test.describe("F048: lista ordenada (criterios 6 a 10)", () => {
+  test("6: lista solo las publicadas con coordenadas, de la más cercana a la más lejana, con nombre y municipio", async ({ page, context }) => {
+    await place("Lugar lejano", SYDNEY);
+    await place("Lugar sin coordenadas", null);
+    await place("Lugar en borrador", A, { status: "draft" });
+    await place("Lugar más cercano", A);
+    await place("Lugar intermedio", MEDELLIN);
+    await openNearby(page, context);
+    await ready(page, 3);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveText([`Lugar más cercano${MUNICIPALITY_TEXT}`, `Lugar intermedio${MUNICIPALITY_TEXT}`, `Lugar lejano${MUNICIPALITY_TEXT}`]);
+    await expect(nearbyDialog(page)).not.toContainText("sin coordenadas");
+    await expect(nearbyDialog(page)).not.toContainText("borrador");
+  });
+
+  test("7: cruza el antimeridiano por la distancia real y no por la diferencia de grados", async ({ page, context }) => {
+    await place("Mil cien kilómetros", { latitude: 0, longitude: 170 });
+    await place("Veintidós kilómetros", { latitude: 0, longitude: -179.9 });
+    await geo(page, "real");
+    await context.setGeolocation({ latitude: 0, longitude: 179.9 });
+    await context.grantPermissions(["geolocation"]);
+    await intercept(page);
+    await open(page);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveText([`Veintidós kilómetros${MUNICIPALITY_TEXT}`, `Mil cien kilómetros${MUNICIPALITY_TEXT}`]);
+  });
+
+  test("7: cerca del polo ordena por la distancia sobre la esfera", async ({ page, context }) => {
+    await place("Cien kilómetros", { latitude: 89.0, longitude: 0 });
+    await place("Sobre el polo", { latitude: 89.9, longitude: 180 });
+    await geo(page, "real");
+    await context.setGeolocation({ latitude: 89.9, longitude: 0 });
+    await context.grantPermissions(["geolocation"]);
+    await intercept(page);
+    await open(page);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveText([`Sobre el polo${MUNICIPALITY_TEXT}`, `Cien kilómetros${MUNICIPALITY_TEXT}`]);
+  });
+
+  const km = (a: Point, b: Point) => {
+    const rad = (d: number) => (d * Math.PI) / 180;
+    const h = Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  };
+
+  test("8: con 120 fichas la lista las tiene todas, sin paginar, y con la misma distancia sigue el orden de listMapMarkers", async ({ page, context }) => {
+    const other = await addMunicipality(owner, "Otro Municipio Ficticio Mapa");
+    const names = new Map<string, Point>();
+    for (let i = 0; i < 116; i++) {
+      const point = { latitude: 4 + ((i * 37) % 100) / 20, longitude: -76 + ((i * 53) % 100) / 25 };
+      const name = `Ficha ${String(i).padStart(3, "0")}`;
+      names.set(`${name}${MUNICIPALITY_TEXT}`, point);
+      await place(name, point);
+    }
+    // Dos con coordenadas idénticas y nombres distintos, y dos con el mismo nombre normalizado en municipios distintos.
+    const same = { latitude: 5.5, longitude: -75.5 };
+    await place("Gemela Beta", same);
+    await place("Gemela Alfa", same);
+    await place("Café Típico", same);
+    await addPlace(owner, world, { name: "Cafe Tipico", coordinates: same, kind: "attraction", municipalityId: other });
+    names.set(`Gemela Beta${MUNICIPALITY_TEXT}`, same);
+    names.set(`Gemela Alfa${MUNICIPALITY_TEXT}`, same);
+    names.set(`Café Típico${MUNICIPALITY_TEXT}`, same);
+    names.set("Cafe Tipico · Otro Municipio Ficticio Mapa", same);
+    const response = page.waitForResponse((r) => new URL(r.url()).pathname === MARKERS);
+    await openNearby(page, context);
+    const api = ((await (await response).json()) as { items: { name: string; municipality: { name: string } }[] }).items.map((m) => `${m.name} · ${m.municipality.name}`);
+    expect(api).toHaveLength(120);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveCount(120);
+    const listed = await nearbyItems(page).allTextContents();
+    expect(new Set(listed)).toEqual(new Set(api));
+    const distances = listed.map((text) => km(here, names.get(text)!));
+    expect(distances).toEqual([...distances].sort((a, b) => a - b));
+    const tied = listed.filter((text) => names.get(text) === same);
+    expect(tied).toHaveLength(4);
+    expect(tied).toEqual(api.filter((text) => names.get(text) === same));
+    // Sin paginación: no hay botones de página ni "Ver más" en el cuadro.
+    await expect(nearbyDialog(page).getByRole("button")).toHaveCount(1);
+  });
+
+  test("8: sin fichas el cuadro dice que no hay lugares y no muestra lista", async ({ page, context }) => {
+    await openNearby(page, context);
+    await nearbyButton(page).click();
+    await expect(nearbyDialog(page).getByText(NEARBY.empty, { exact: true })).toBeVisible();
+    await expect(nearbyDialog(page).getByRole("list")).toHaveCount(0);
+  });
+
+  test("9: una ficha con un cambio pendiente se ordena por las coordenadas publicadas", async ({ page, context }) => {
+    const moved = await place("Ficha Con Cambio", SYDNEY);
+    await addVersion(owner, world, { listingId: moved.listingId, number: 2, status: "pending", name: "Ficha Con Cambio", kind: "attraction", coordinates: A });
+    await place("Ficha Media", MEDELLIN);
+    await openNearby(page, context);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveText([`Ficha Media${MUNICIPALITY_TEXT}`, `Ficha Con Cambio${MUNICIPALITY_TEXT}`]);
+  });
+
+  test("10: abrir y cerrar la lista no mueve el mapa, no cambia el zoom ni pide imágenes nuevas, y no hay marcador de la persona", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await geo(page, "real");
+    await context.setGeolocation(SYDNEY);
+    await context.grantPermissions(["geolocation"]);
+    await intercept(page);
+    const calls = requests(page);
+    await open(page);
+    await ready(page, 1);
+    const position = await anchor(markers(page).first());
+    const zoom = await zoomLevel(page);
+    const tilesBefore = calls.tiles().length;
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveCount(1);
+    await button(nearbyDialog(page), T.close).click();
+    await page.waitForTimeout(600);
+    expect(await anchor(markers(page).first())).toEqual(position);
+    expect(await zoomLevel(page)).toBe(zoom);
+    expect(calls.tiles().length).toBe(tilesBefore);
+    await expect(markers(page)).toHaveCount(1);
+    await expect(page.locator(".leaflet-container path, .leaflet-container circle, .leaflet-overlay-pane *")).toHaveCount(0);
+  });
+});
+
+test.describe("F048: la ubicación no sale del dispositivo (criterios 11 y 12)", () => {
+  test("11 y 12: ninguna petición, almacenamiento ni mensaje de consola contiene la ubicación y no hay peticiones nuevas", async ({ page, context }) => {
+    await place("Lugar Medellín", MEDELLIN);
+    await place("Lugar Sídney", SYDNEY);
+    const consoleLines: string[] = [];
+    page.on("console", (message) => void consoleLines.push(message.text()));
+    await openNearby(page, context);
+    const calls = requests(page);
+    await ready(page, 2);
+    await page.waitForLoadState("networkidle");
+    const before = calls.all.length;
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveCount(2);
+    await button(nearbyDialog(page), T.close).click();
+    await page.waitForTimeout(500);
+    // Pulsar y recibir la ubicación no genera peticiones nuevas.
+    expect(calls.all.slice(before).map((r) => r.url())).toEqual([]);
+    const hosts = new Set(calls.all.map((r) => new URL(r.url()).hostname));
+    expect([...hosts].filter((h) => h !== "localhost" && h !== "telegram.org" && h !== "tile.openstreetmap.org")).toEqual([]);
+    for (const request of calls.all) {
+      const payload = JSON.stringify([request.url(), await request.allHeaders(), request.postData()]);
+      for (const form of LOCATION_FORMS) expect(payload, `${form} en ${request.url()}`).not.toContain(form);
+    }
+    const stored = await page.evaluate(async () => {
+      const out: Record<string, unknown> = {
+        local: { ...localStorage },
+        session: { ...sessionStorage },
+        cookie: document.cookie,
+        workers: (await navigator.serviceWorker.getRegistrations()).length,
+      };
+      const databases = await indexedDB.databases();
+      out.indexed = await Promise.all(
+        databases.map(
+          (info) =>
+            new Promise((resolve) => {
+              const open = indexedDB.open(info.name!);
+              open.onerror = () => resolve({ name: info.name, error: true });
+              open.onsuccess = () => {
+                const db = open.result;
+                const names = [...db.objectStoreNames];
+                if (names.length === 0) return resolve({ name: info.name, stores: [] });
+                const tx = db.transaction(names, "readonly");
+                const all = names.map((n) => new Promise((done) => { const r = tx.objectStore(n).getAll(); r.onsuccess = () => done(r.result); r.onerror = () => done(null); }));
+                void Promise.all(all).then((rows) => { db.close(); resolve({ name: info.name, rows }); });
+              };
+            }),
+        ),
+      );
+      const keys = await caches.keys();
+      out.caches = await Promise.all(keys.map(async (key) => ({ key, urls: (await (await caches.open(key)).keys()).map((r) => r.url) })));
+      return out;
+    });
+    expect(stored.workers).toBe(0);
+    const text = JSON.stringify(stored);
+    for (const form of LOCATION_FORMS) expect(text, `${form} en el almacenamiento`).not.toContain(form);
+    for (const form of LOCATION_FORMS) expect(consoleLines.join("\n"), `${form} en la consola`).not.toContain(form);
+  });
+});
+
+test.describe("F048: aviso 2026-11-v4 (criterio 16)", () => {
+  test("16: con el aviso anterior termina en el inicio con v4 y sin ubicación ni peticiones; tras aceptar aparece el botón", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await geo(page, "real");
+    await context.grantPermissions(["geolocation"]);
+    await intercept(page);
+    const calls = requests(page);
+    const statuses: number[] = [];
+    page.on("response", (r) => void (new URL(r.url()).pathname === MARKERS && statuses.push(r.status())));
+    await open(page, PEOPLE.oldNotice);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("notice-body")).toContainText("2026-11-v4");
+    await noMap(page, calls);
+    await expect(nearbyButton(page)).toHaveCount(0);
+    expect(await geoCalls(page)).toBe(0);
+    // El servidor decide el acceso (invariante 1): la pantalla pregunta y recibe solo 403, sin datos de lugares.
+    expect(statuses.every((status) => status === 403)).toBe(true);
+    const denied = await page.request.get(MARKERS, { headers: { Authorization: `tma ${signInitData({ userId: PEOPLE.oldNotice })}` } });
+    expect([denied.status(), (await denied.json()).code]).toEqual([403, "consent_required"]);
+    await page.getByTestId("notice-accept").click();
+    await expect(page.getByTestId("notice-body")).toHaveCount(0);
+    await page.goto("/mapa");
+    await expect(nearbyButton(page)).toBeVisible();
+  });
+
+  const invalid: [string, () => Record<string, string>][] = [
+    ["sin initData", () => ({})],
+    ["con firma alterada", () => ({ Authorization: `tma ${signInitData({ userId: PEOPLE.visitor, tamperUserId: PEOPLE.admin })}` })],
+    ["vencido", () => ({ Authorization: `tma ${signInitData({ userId: PEOPLE.visitor, authDate: Math.floor(Date.now() / 1000) - 3 * 86400 })}` })],
+  ];
+  for (const [label, headers] of invalid) {
+    test(`16: ${label}, listMapMarkers responde 401`, async ({ request }) => {
+      expect((await request.get(MARKERS, { headers: headers() })).status()).toBe(401);
+    });
+  }
+
+  test("16: sin initData /mapa muestra la sesión vencida y ningún botón", async ({ page }) => {
+    await intercept(page);
+    await open(page, null);
+    await expect(screen(page).getByText(T.sessionExpired, { exact: true })).toBeVisible();
+    await expect(nearbyButton(page)).toHaveCount(0);
+  });
+});
+
+test.describe("F048: transversales (criterios 17 a 21)", () => {
+  test("17: con las imágenes de OpenStreetMap bloqueadas la lista se muestra igual", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await geo(page, "real");
+    await context.setGeolocation(here);
+    await context.grantPermissions(["geolocation"]);
+    await intercept(page, tilesAbort);
+    await open(page);
+    await expect(tilesAlert(page)).toBeVisible();
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveText([`Lugar A${MUNICIPALITY_TEXT}`]);
+  });
+
+  test("18: teclado, foco, respuesta tardía y lista anterior", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await place("Lugar Medellín", MEDELLIN);
+    const errors = pageErrors(page);
+    await openNearby(page, context, "manual");
+    await tabTo(page, NEARBY.title);
+    await page.keyboard.press("Enter");
+    await expect(nearbyDialog(page)).toBeVisible();
+    expect(await nearbyDialog(page).evaluate((d) => d.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(nearbyDialog(page)).toHaveCount(0);
+    await expect(nearbyButton(page)).toBeFocused();
+    // Cerrar antes de recibir la ubicación: la respuesta tardía se descarta.
+    await resolveGeo(page, 0, MEDELLIN);
+    await page.waitForTimeout(200);
+    await expect(nearbyDialog(page)).toHaveCount(0);
+    // Dos toques seguidos: gana el último y la respuesta tardía del primero se descarta.
+    await nearbyButton(page).evaluate((element) => { (element as HTMLElement).click(); (element as HTMLElement).click(); });
+    await expect(nearbyDialog(page)).toBeVisible();
+    expect((await geoState(page)).get).toBe(3);
+    await resolveGeo(page, 2, here);
+    await expect(nearbyItems(page)).toHaveText([`Lugar A${MUNICIPALITY_TEXT}`, `Lugar Medellín${MUNICIPALITY_TEXT}`]);
+    await resolveGeo(page, 1, MEDELLIN);
+    await page.waitForTimeout(200);
+    await expect(nearbyItems(page)).toHaveText([`Lugar A${MUNICIPALITY_TEXT}`, `Lugar Medellín${MUNICIPALITY_TEXT}`]);
+    // Cerrar y volver a abrir: no se ve la lista anterior mientras llega la nueva.
+    await button(nearbyDialog(page), T.close).click();
+    await expect(nearbyButton(page)).toBeFocused();
+    await nearbyButton(page).click();
+    await expect(nearbyDialog(page).getByRole("status")).toHaveText(NEARBY.loading);
+    await expect(nearbyItems(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test.describe("a 320 px", () => {
+    test.use({ viewport: { width: 320, height: 568 } });
+    test("19: nombres de 100 caracteres sin espacios no desbordan y el cuadro se desplaza", async ({ page, context }) => {
+      for (let i = 0; i < 120; i++) await place(longName(i).slice(0, 97) + String(i).padStart(3, "0"), { latitude: 5 + i / 1000, longitude: -75.5 });
+      await openNearby(page, context);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(await overflow()).toBeLessThanOrEqual(0);
+      const heading = page.getByRole("heading", { name: T.title, level: 1, exact: true });
+      for (const element of [heading, nearbyButton(page)]) {
+        await expect(element).toBeVisible();
+        const b = await box(element);
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width).toBeLessThanOrEqual(320);
+      }
+      await nearbyButton(page).click();
+      await expect(nearbyItems(page)).toHaveCount(120);
+      expect(await overflow()).toBeLessThanOrEqual(0);
+      const metrics = await nearbyDialog(page).evaluate((d) => ({ x: d.scrollWidth - d.clientWidth, y: d.scrollHeight - d.clientHeight }));
+      expect(metrics.x).toBeLessThanOrEqual(0);
+      expect(metrics.y).toBeGreaterThan(0);
+      const dialogBox = await box(nearbyDialog(page));
+      expect(dialogBox.x).toBeGreaterThanOrEqual(0);
+      expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(320);
+      const close = button(nearbyDialog(page), T.close);
+      await close.scrollIntoViewIfNeeded();
+      await expect(close).toBeVisible();
+      await close.click();
+      await expect(nearbyDialog(page)).toHaveCount(0);
+    });
+  });
+
+  test("20: botón y cuadro usan solo la paleta, y el fondo detrás del cuadro es una variable de la paleta", async ({ page, context }) => {
+    await place("Lugar A", A);
+    await place("Lugar Medellín", MEDELLIN);
+    await openNearby(page, context, "manual");
+    await ready(page, 2);
+    expect(await offPalette(page), "botón normal").toEqual([]);
+    await nearbyButton(page).hover();
+    expect(await offPalette(page), "botón con el puntero").toEqual([]);
+    await nearbyButton(page).focus();
+    expect(await offPalette(page), "botón con foco").toEqual([]);
+    await nearbyButton(page).click();
+    await expect(nearbyDialog(page).getByRole("status")).toBeVisible();
+    await resolveGeo(page, 0, here);
+    await expect(nearbyItems(page)).toHaveCount(2);
+    await expectColors(page);
+    const backdrop = await nearbyDialog(page).evaluate((d) => {
+      const style = getComputedStyle(d, "::backdrop");
+      return { color: style.backgroundColor, image: style.backgroundImage };
+    });
+    expect(backdrop).toEqual({ color: "rgb(31, 58, 51)", image: "none" });
+    await button(nearbyDialog(page), T.close).click();
+    await nearbyButton(page).click();
+    await failGeo(page, 1, 1);
+    await expect(nearbyDialog(page).getByRole("alert")).toHaveText(NEARBY.denied);
+    expect(await offPalette(page), "cuadro con el aviso").toEqual([]);
+  });
+
+  test("21: nombres y municipios con HTML se muestran como texto literal", async ({ page, context }) => {
+    const html = "<img src=x onerror=alert(1)>";
+    const hostile = await addMunicipality(owner, "<b>Municipio</b><img src=x onerror=alert(2)>");
+    await place(html, A);
+    await addPlace(owner, world, { name: `${html}<script>alert(3)</script>`, coordinates: MEDELLIN, kind: "attraction", municipalityId: hostile });
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => void (dialogs.push(d.message()), d.dismiss()));
+    await openNearby(page, context);
+    await nearbyButton(page).click();
+    await expect(nearbyItems(page)).toHaveCount(2);
+    await expect(nearbyItems(page).first()).toHaveText(`${html}${MUNICIPALITY_TEXT}`);
+    await expect(nearbyItems(page).nth(1)).toContainText("<b>Municipio</b>");
+    await expect(nearbyDialog(page).locator("img, b, script")).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+  });
 });
