@@ -1629,3 +1629,23 @@ test.describe("marcadores superpuestos al tacto", () => {
     await expect(popup(page)).toContainText("Ábside Cercano");
   });
 });
+
+// ---- Enlace a la bitácora en el inicio (criterio 5; D-275) ----------------------------------------------------
+
+for (const [label, userId, view, count] of [
+  ["sin registro", PEOPLE.visitor, "register-hint", 1],
+  ["con registro pendiente", PEOPLE.pending, "registration-pending", 1],
+  ["con rol revocado", PEOPLE.revokedProvider, "role-revoked", 1],
+  ["de prestador", PEOPLE.provider, "role-provider", 0],
+  ["de administrador", PEOPLE.admin, "role-admin", 0],
+] as const) {
+  test(`5: el inicio ${label} tiene ${count} enlace a "Mi bitácora" y la barra inferior la conserva`, async ({ page }) => {
+    await intercept(page);
+    await open(page, userId, { path: "/" });
+    await expect(page.getByTestId(view)).toBeVisible();
+    await expect(nav(page).getByRole("link", { name: "Mi bitácora", exact: true })).toHaveAttribute("href", "/bitacora");
+    const home = page.getByTestId("miniapp-home");
+    await expect(home.locator("a[href='/bitacora']")).toHaveCount(count);
+    await expect(home.getByRole("link", { name: "Mi bitácora", exact: true })).toHaveCount(count);
+  });
+}

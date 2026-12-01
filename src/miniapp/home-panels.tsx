@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import type { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { homeView, homeViewText } from "./home";
-import { adminHomeTexts, attractionTexts, catalogTexts, listingTexts, miniappTexts, providerHomeTexts, visitorHomeTexts } from "./texts";
+import { adminHomeTexts, attractionTexts, catalogTexts, listingTexts, miniappTexts, providerHomeTexts, shellTexts, visitorHomeTexts } from "./texts";
 
 type Me = components["schemas"]["Me"];
 type Api = ReturnType<typeof createApiClient>;
@@ -185,6 +185,8 @@ function VisitorHome({ me }: { me: Me }) {
       <Link href="/mapa" className="primary map-link" data-testid="map-link">
         <MapIcon size={18} aria-hidden="true" /> {visitorHomeTexts.map}
       </Link>
+      {/* Prestador y administrador la tienen en la barra inferior (D-246, D-275). */}
+      <Link href="/bitacora" className="textlink">{shellTexts.nav.travelLog}</Link>
     </>
   );
 }
@@ -192,10 +194,5 @@ function VisitorHome({ me }: { me: Me }) {
 // Inicio según el rol que informa `getMe`; nada de rol viene del cliente (HU-006 criterio 4).
 export function HomePanel({ me, api }: { me: Me; api: Api | null }) {
   const view = homeView(me);
-  return (
-    <>
-      {view === "role-admin" ? <AdminHome api={api} /> : view === "role-provider" ? <ProviderHome api={api} /> : <VisitorHome me={me} />}
-      <Link href="/bitacora" className="textlink">Mi bitácora</Link>
-    </>
-  );
+  return view === "role-admin" ? <AdminHome api={api} /> : view === "role-provider" ? <ProviderHome api={api} /> : <VisitorHome me={me} />;
 }

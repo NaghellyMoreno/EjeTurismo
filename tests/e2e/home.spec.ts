@@ -65,14 +65,16 @@ test("24: el administrador autorizado y el principal ven solo role-admin", async
   }
 });
 
-test("25: sin rol y sin registro ve solo register-hint, sin botón y con el único enlace al mapa", async ({ page }) => {
+test("25: sin rol y sin registro ve solo register-hint, sin botón y con los enlaces al mapa y a la bitácora", async ({ page }) => {
   await createAccount(owner, NO_ROLE);
   await open(page, signInitData({ userId: NO_ROLE }));
   await expectOnly(page, "register-hint");
-  // D-206: el botón de revocar pasó a la pestaña Cuenta; el inicio no tiene botones. Su único enlace abre el mapa (F047, D-268).
+  // D-206: el botón de revocar pasó a la pestaña Cuenta; el inicio no tiene botones. Sus dos enlaces abren el mapa (F047, D-268)
+  // y la bitácora (D-240, D-275).
   await expect(page.getByTestId("miniapp-home").getByRole("button")).toHaveCount(0);
-  await expect(page.getByTestId("miniapp-home").getByRole("link")).toHaveCount(1);
+  await expect(page.getByTestId("miniapp-home").getByRole("link")).toHaveCount(2);
   await expect(page.getByTestId("miniapp-home").getByRole("link", { name: "Ver el mapa", exact: true })).toHaveAttribute("href", "/mapa");
+  await expect(page.getByTestId("miniapp-home").getByRole("link", { name: "Mi bitácora", exact: true })).toHaveAttribute("href", "/bitacora");
 });
 
 test("26: registro pendiente ve registration-pending; rechazado ve register-hint", async ({ page }) => {
