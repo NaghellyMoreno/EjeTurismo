@@ -7,7 +7,7 @@ Fecha: 2026-11-14. Revisión: iteración 1 de preparación (`docs/04-readiness.m
 - D-063: base local con PostgreSQL de Homebrew, sin Docker.
 - D-064: `/api/health` es solo prueba de vida.
 
-Revisión del 2026-11-25, ampliación del visitante (HU-031 a HU-042, F039 a F054; decisiones D-204 a D-235). Contrato `api/openapi.yaml` versión 0.4.0 y ADR 0017 a 0021. Los cambios son aditivos sobre lo construido. A13 a A17 figuran como Pendiente en requisitos, brief y `feature_list.json`, pero ya los resuelven D-231 a D-235, que son las que se aplican aquí. Librerías verificadas el 2026-11-25: Leaflet 1.9.4 (`latest` en npm), política de teselas y página de derechos de autor de OpenStreetMap, y `LocationManager` de Telegram (Bot API 8.0).
+Revisión del 2026-11-25, ampliación del visitante (HU-031 a HU-042, F039 a F054; decisiones D-204 a D-235). Contrato `api/openapi.yaml` versión 0.4.0 y ADR 0017 a 0021. Los cambios son aditivos sobre lo construido. A13 a A17 figuran como Pendiente en requisitos, brief y `feature_list.json`, pero ya los resuelven D-231 a D-235, que son las que se aplican aquí. Librerías verificadas el 2026-11-25: Leaflet 1.9.4 (`latest` en npm), política de teselas y página de derechos de autor de OpenStreetMap, y `LocationManager` de Telegram (Bot API 8.0). Revisión del 2026-12-01 (D-276, F048): "Cerca de mí" (M15) es un cuadro de diálogo dentro de M14 y lee la ubicación solo con `navigator.geolocation`; la ubicación no se envía al servidor.
 
 ## Visión general
 Un solo proyecto Next.js en Vercel contiene la Mini App, la API HTTP y el webhook del bot. Los dos canales, bot y Mini App, son adaptadores delgados que llaman a una única capa de servicios, donde viven las reglas y la autorización (ADR 0001). La base de datos repite como restricciones los invariantes críticos (ADR 0002).
@@ -77,7 +77,7 @@ Reglas de la visión (Confirmado salvo indicación):
 | Base de datos | Persistencia, restricciones que protegen invariantes, disparadores de transición e historial | Supabase PostgreSQL | 0002, 0004, 0006 |
 | Fotografías | Archivos de las fichas y, con el prefijo `travel-log/`, de la bitácora; cuotas separadas (D-216) | Vercel Blob privado | 0009, 0019, 0020 |
 | Mapa (`src/miniapp/map`) | Pantalla del mapa con marcadores de `listMapMarkers`, ventana con nombre, municipio y enlace de Google Maps (D-219), atribución de OpenStreetMap siempre visible y mensaje si las imágenes no cargan. Solo cliente (`next/dynamic`, `ssr: false`) | Leaflet 1.9.4, teselas de `tile.openstreetmap.org` | 0017 |
-| "Cerca de mí" (`src/miniapp/geo`) | Pedir permiso, leer la ubicación (`Telegram.WebApp.LocationManager` o `navigator.geolocation`) y ordenar por distancia en el dispositivo; la ubicación no se envía ni se guarda (D-213, D-221) | Función pura del semiverseno, sin librería | 0017 |
+| "Cerca de mí" (`src/miniapp/map`) | Cuadro de diálogo dentro de la pantalla del mapa: leer la ubicación solo con `navigator.geolocation.getCurrentPosition` tras el toque (el permiso lo pide la plataforma; sin `Telegram.WebApp.LocationManager`, D-276) y ordenar por distancia en el dispositivo; la ubicación no se envía ni se guarda (D-213, D-221) | Función pura del semiverseno, sin librería ni red | 0017 |
 | Servicios de la ampliación (`src/server/services`) | `travel-routes` (rutas viajeras, solo administrador escribe), recomendaciones y coordenadas dentro de `managed-listings`, `map-markers`, `travel-log` (bitácora y sus fotos, solo la dueña) | TypeScript, Kysely | 0018, 0019, 0021 |
 
 ## Modelo de datos
@@ -154,7 +154,7 @@ Ampliación del visitante (ADR 0018 a 0021). Columnas nuevas y tablas nuevas; ni
 | `travel_log_entries` | `id`, `account_id` (FK `CASCADE`), `listing_id` (FK `CASCADE`), `marked_on` (`date`, por defecto el día en America/Bogota; sin privilegio de columna para `eje_app`), `created_at` | Único `(account_id, listing_id)`; disparador: ficha con versión `published` (D-214). Sin máximo de lugares (D-227) | F049; D-214, D-231 |
 | `travel_log_photos` | `id`, `entry_id` (FK `CASCADE`), `blob_pathname` (único, prefijo `travel-log/`), `content_type`, `size_bytes` (1 a 5 000 000), `position`, `created_at` | Disparador con bloqueo de la entrada: máximo 5 por lugar (D-214). Sin `telegram_file_id`: no se envían a Telegram | F050 a F053; D-214 |
 | `travel_log_photo_uploads` | `id`, `entry_id` (FK `CASCADE`), `pathname`, `declared_size`, `content_type`, `expires_at`, `registered_at` | Cuenta para la cuota de la bitácora mientras no vence (ADR 0020) | F050, F052; D-216 |
-| `rate_limit_counters` (acción nueva) | `travel_log_photo_upload` | Mismo esquema; valor por defecto en el Pendiente 6 | ADR 0006 |
+| `rate_limit_counters` (acción nueva) | `travel_log_photo_upload` | Mismo esquema; 30 por hora y cuenta (D-237). Contador propio, independiente de `photo_upload` de las fichas: uno no resta al otro (D-278) | ADR 0006, 0020 |
 
 Relaciones clave y por qué (guía de agentes, architect):
 - **Prestador, negocio y ficha son distintos.** El prestador es una cuenta con permiso `provider`, el negocio es la unidad de separación y la ficha es el contenido (ADR 0004).
@@ -216,10 +216,10 @@ Detalle en ADR 0005 y ADR 0006.
 | Confirmación antes de operaciones importantes (invariante 8) | `confirmed: true` obligatorio en el cuerpo; el bot y la Mini App lo envían solo después de que la persona pulsa "Confirmar" |
 | Credenciales fuera del repositorio (CLAUDE.md) | `.env` (no se lee ni se sube) y variables de Vercel; `.env.example` sin valores; validación al iniciar |
 | Validar el origen de los datos de la Mini App (guía de agentes) | HMAC oficial, comparación en tiempo constante, vigencia de `auth_date` (F009) |
-| Límites de intentos (ADR 0006) | Contadores en PostgreSQL **solo por cuenta** (`provider_registration`, `information_request`, `photo_upload`, `bot_update`). Quien no aceptó el aviso no tiene contador: está acotado por diseño (solo puede ver el aviso y aceptar) y por la mitigación DDoS de Vercel, disponible en todos los planes |
+| Límites de intentos (ADR 0006) | Contadores en PostgreSQL **solo por cuenta** (`provider_registration`, `information_request`, `photo_upload`, `bot_update` y, para la bitácora, `travel_log_photo_upload`, independiente de `photo_upload`, D-278). Quien no aceptó el aviso no tiene contador: está acotado por diseño (solo puede ver el aviso y aceptar) y por la mitigación DDoS de Vercel, disponible en todos los planes |
 | Cabeceras, CORS y CSRF | CSP con `frame-ancestors` de Telegram, `nosniff`, `no-referrer` y HSTS; sin CORS (mismo origen); sin cookies, y por tanto sin CSRF |
 | Base de datos no expuesta | Esquema `app` fuera de la Data API, Data API desactivada, RLS con política solo para `eje_app`; las claves `anon` y `service_role` no se usan |
-| Bitácora privada (RNF-026; D-214) | Operaciones bajo `/api/v1/me/travel-log`, filtro `account_id = actor` en el servicio, 403 sin revelar existencia, sin excepción para administradores; fotos en Blob privado servidas por una ruta autenticada solo a la dueña; ningún esquema público lee la bitácora (ADR 0019) |
+| Bitácora privada (RNF-026; D-214) | Operaciones bajo `/api/v1/me/travel-log`, filtro `account_id = actor` en el servicio, 403 sin revelar existencia, sin excepción para administradores; fotos en Blob privado servidas solo a la dueña por la ruta autenticada `getTravelLogPhoto` (`TravelLogPhoto.url` = `{origen}/api/v1/me/travel-log/entries/{entryId}/photos/{photoId}`, con `{origen}` de `APP_BASE_URL` o, si falta, de la solicitud), que verifica sesión, aviso y propiedad en cada lectura y responde con `Cache-Control: private, no-store` y `X-Content-Type-Options: nosniff`, en flujo (streaming) por el límite de 4,5 MB de respuesta de Vercel Functions; la dirección y la firma de Blob no salen del servidor; ningún esquema público lee la bitácora (ADR 0019; ratificado por D-278) |
 | Ubicación solo en el dispositivo (RNF-025; D-213) | Ninguna operación recibe coordenadas de la persona; `listMapMarkers` no acepta parámetros; la ubicación no se guarda en almacenamiento del navegador ni de Telegram, ni en registros (ADR 0017) |
 | OpenStreetMap (D-223; RNF-027) | CSP `img-src https://tile.openstreetmap.org`; solo las imágenes del mapa envían el origen como `Referer` (`referrerPolicy: strict-origin`, exigido por la política de teselas; Pendiente 9); atribución visible; sin precarga ni uso sin conexión (ADR 0017) |
 | Borrado de la bitácora al revocar (RNF-028) | Cascada en la base dentro de la transacción de revocación y borrado de los archivos en Blob antes de responder, con el mantenimiento como respaldo (ADR 0021) |
@@ -270,7 +270,7 @@ Los datos se guardan y procesan fuera de Colombia. El aviso aprobado menciona la
 | Tamaño por foto | 5 000 000 bytes | Subir una foto de más de 5 MB |
 | Cuota de fotos de fichas (D-216, sustituye los 900 MB de D-042) | 600 000 000 bytes en producción, configurable por entorno | En vista previa, bajar `BLOB_STORAGE_QUOTA_BYTES` y subir hasta superarla (F052) |
 | Cuota de la bitácora (D-216) | 300 000 000 bytes en producción, configurable por entorno; sin cuota por persona (D-227) | Bajar `BLOB_TRAVEL_LOG_QUOTA_BYTES` (variable nueva) y subir hasta superarla; la otra cuota no cambia (F052) |
-| Fotos por lugar de la bitácora | 5, de hasta 5 000 000 bytes cada una (D-214) | Subir una sexta y una de más de 5 MB (F050) |
+| Fotos por lugar de la bitácora | 5, de hasta 5 000 000 bytes cada una (D-214). En la bitácora el tope es una constante del servidor y de la Mini App, no `PHOTO_MAX_BYTES`, que solo rige las fichas (D-278; ADR 0020) | Subir una sexta y una de más de 5 MB, también con `PHOTO_MAX_BYTES` cambiado (F050) |
 | Total por ficha | 2 GB, como regla de respaldo | No se alcanza con fotos reales (máximo 50 MB por ficha); lo cubre una prueba de integración con tamaños sintéticos |
 
 Mecanismo de subida (ADR 0009): la Mini App pide una URL firmada `PUT` al backend (`createPhotoUpload`), que comprueba permisos y límites; sube el archivo directamente a Blob; y lo registra (`registerPhoto`). En ese momento el backend verifica el tamaño real y la firma de imagen y vuelve a comprobar los límites con bloqueo.
@@ -326,8 +326,7 @@ src/
   shared/api/schema.d.ts          generado desde api/openapi.yaml
   shared/api/client.ts            cliente openapi-fetch de la Mini App
   miniapp/                        componentes de la Mini App
-    map/                          mapa con Leaflet (solo cliente; URL de teselas en config.ts, ADR 0017)
-    geo/                          distancia del semiverseno para "Cerca de mí", sin red
+    map/                          mapa con Leaflet (solo cliente; URL de teselas en config.ts, ADR 0017) y "Cerca de mí" (distancia del semiverseno, sin red)
 supabase/
   config.toml
   migrations/                     SQL: tablas, restricciones, disparadores, roles, RLS, purge_personal_data
@@ -432,7 +431,7 @@ Cambios de D-206 y de la ampliación (D-218). Las filas de arriba no se editan; 
 | B23 | Bot | Resultado de "Agregar a mi bitácora": agregado, ya estaba, o aviso v4 si falta aceptarlo (F049) |
 | M13 | Mini App | Pestaña Cuenta (D-206): nombre de Telegram, rol, estado del registro, versión y fecha del aviso aceptado con opción de leerlo, y "Revocar mi autorización" con la frase de D-023. Sin ID de Telegram ni número de identidad |
 | M14 | Mini App | Mapa de OpenStreetMap con un marcador por ficha publicada con coordenadas; ventana con nombre, municipio y enlace de Google Maps, sin detalle (D-219); atribución visible; mensaje si no cargan las imágenes; botón "Cerca de mí" |
-| M15 | Mini App | "Cerca de mí": pedido de permiso, mensaje si se niega y lista ordenada por distancia, sin radio y sin mover el mapa (D-221, D-227) |
+| M15 | Mini App | "Cerca de mí": cuadro de diálogo dentro de M14, no pantalla propia ni ruta (D-276). Pedido de permiso, mensaje si se niega o no hay ubicación, y lista ordenada por distancia, sin radio, sin mostrar la distancia y sin mover el mapa (D-221, D-227, D-276) |
 | M16 | Mini App | Rutas viajeras del administrador: lista y formulario con nombre, descripción, municipio opcional, selector de paradas publicadas, orden y confirmación; sin opción de eliminar (D-226) |
 | M17 | Mini App | Mi bitácora: lugares con nombre, municipio, fecha y número de fotos; quitar con confirmación; mensaje con la bitácora vacía (F049) |
 | M18 | Mini App | Fotos de un lugar de la bitácora: subir con el recordatorio de D-233 junto al botón, ver los límites restantes y quitar con confirmación (F050) |
@@ -488,8 +487,8 @@ El bot no llama a la API por HTTP: usa el mismo servicio que el endpoint indicad
 | F047 Mapa (17) | `listing_versions`, `municipalities` | `listMapMarkers`; imágenes de `tile.openstreetmap.org` fuera de la API | B02 o B15 (botón), M14 |
 | F048 Cerca de mí (18) | Ninguna (la ubicación no se guarda) | `listMapMarkers` (sin parámetros); cálculo en el dispositivo | M14, M15 |
 | F049 Bitácora: agregar, ver y quitar lugares (19) | `travel_log_entries` | `addTravelLogEntry`, `getMyTravelLog`, `removeTravelLogEntry` | B16, B23, M17 |
-| F050 Fotos de la bitácora (20) | `travel_log_photos`, `travel_log_photo_uploads`, `rate_limit_counters` | `createTravelLogPhotoUpload`, `registerTravelLogPhoto`, `getTravelLogEntry`, `removeTravelLogPhoto`; cambio de `runMaintenanceJob` | M18 |
-| F051 Bitácora privada (20) | `travel_log_entries`, `travel_log_photos` | Todas las de bitácora con identidad ajena: 403; URL de Blob sin firma no da acceso | — |
+| F050 Fotos de la bitácora (20) | `travel_log_photos`, `travel_log_photo_uploads`, `rate_limit_counters` | `createTravelLogPhotoUpload`, `registerTravelLogPhoto`, `getTravelLogEntry`, `getTravelLogPhoto` (D-278), `removeTravelLogPhoto`; cambio de `runMaintenanceJob` | M18 |
+| F051 Bitácora privada (20) | `travel_log_entries`, `travel_log_photos` | Todas las de bitácora con identidad ajena: 403, incluida `getTravelLogPhoto`; URL de Blob sin firma no da acceso | — |
 | F052 Cuotas separadas (20) | `listing_photos`, `photo_uploads`, `travel_log_photos`, `travel_log_photo_uploads` | `createPhotoUpload`, `registerPhoto`, `createTravelLogPhotoUpload`, `registerTravelLogPhoto` (409 `storage_quota_exceeded`) | M06, M18 |
 | F053 Revocar borra la bitácora (20) | `travel_log_*`, `accounts`, `consent_events` | `revokeMyAuthorization` (incluye el borrado en Blob), `revokeRole` (no la toca) | B02, B03, M03, M13 |
 | F054 Eliminación con bitácora y rutas (20) | `travel_log_*`, `travel_route_stops`, `travel_routes`, `retention_settings` | `runRetentionJob`, `runMaintenanceJob` | Vercel Cron; `pnpm purge:run` (sin pantalla) |
@@ -539,8 +538,10 @@ Notas de construcción:
 | Las pruebas de cobertura cuentan operaciones con ruta (`init-data-coverage`: 43; `role-routes-structure`: 14 de administrador, 31 y 32 casos) | Fallan cuando se crean las rutas nuevas | Cada funcionalidad agrega sus operaciones a `PROTECTED_OPERATIONS` y a la matriz de roles, con autorización |
 | Guardas sobre la lista de migraciones (D-197, D-198) y la función `app.purge_personal_data_at` | Fallan con cada migración nueva y con el cambio de F054 | Autorización por funcionalidad, como en D-197 y D-198 |
 | La política de teselas de OpenStreetMap exige `Referer` y el servicio puede bloquearse sin aviso | El mapa no carga | `referrerPolicy: strict-origin` solo en las imágenes del mapa (Pendiente 9); mensaje claro y el resto funciona (RNF-027) |
-| `LocationManager` y `navigator.geolocation` varían según el cliente de Telegram | "Cerca de mí" no obtiene la ubicación en algún cliente | Usar `LocationManager` si existe y `navigator.geolocation` si no; probar en iOS, Android y Desktop al inicio de F048 |
+| `navigator.geolocation` y `permissions.onchange` varían según el WebView de cada cliente de Telegram; no se usa `LocationManager` (D-276) | "Cerca de mí" no obtiene la ubicación, o no detecta el retiro del permiso en vivo, en algún cliente | Mensaje "No pudimos obtener tu ubicación…" y el mapa sigue funcionando; verificación manual en iOS, Android y Desktop, pendiente de la usuaria antes del despliegue (D-276) |
 | Sin cuota por persona en la bitácora (D-227) | Una sola persona puede agotar los 300 MB para todas | Límite de intentos de URLs de subida por cuenta; riesgo aceptado por D-227 |
+| `getTravelLogPhoto` pasa cada foto por una función de Vercel, cuyo cuerpo de respuesta no puede superar 4,5 MB salvo en respuestas en flujo (documentación de límites de Vercel Functions, consultada el 2026-12-01); las fotos admiten hasta 5 000 000 bytes | Si la respuesta se arma entera en memoria, las fotos de más de 4,5 MB no se ven en producción; las pruebas con el almacén en memoria no lo detectan | La respuesta se entrega en flujo desde Blob, sin bufferizar (contrato de `getTravelLogPhoto`); comprobarlo en la vista previa con una foto de 5 000 000 bytes junto con la prueba manual de Blob de N1 (D-278) |
+| Cada lectura de foto de la bitácora consume una invocación y transferencia de función, además de la de Blob | Más uso del plan Hobby que con URL firmadas | Volumen bajo (5 fotos por lugar, sin caché por privacidad); aceptado con la ruta autenticada (D-278; ADR 0019) |
 | Borrado en Blob después de confirmar la revocación | Si Blob falla, los archivos tardan hasta un día en borrarse (ya sin referencia ni URL firmada) | Mantenimiento diario como respaldo (ADR 0021) |
 | Capacidad: 16 funcionalidades hasta el 1 de diciembre de 2026 (D-208) | No terminar | Orden de D-217 y recorte de D-228 |
 | D-044 aprueba en bloque las reglas Inferidas del antiguo Pendiente 22, que incluía "un administrador también puede registrarse como prestador" | Contradecía D-038 | Resuelto por D-047: vale D-038. Sin cambios de diseño |
