@@ -3,20 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { components } from "@/shared/api/schema";
 import { mapTexts as t } from "../texts";
+import { sortByDistance } from "./nearby-order";
 
 type Marker = components["schemas"]["MapMarker"];
-type Point = Marker["coordinates"];
 type Result = { kind: "loading" | "denied" | "unavailable" } | { kind: "ready"; places: Marker[] };
-
-const radians = (degrees: number) => degrees * Math.PI / 180;
-
-// El valor intermedio de Haversine conserva el orden de la distancia sobre la esfera.
-function distanceOrder(from: Point, to: Point): number {
-  const latitudeDifference = radians(to.latitude - from.latitude);
-  const longitudeDifference = radians(to.longitude - from.longitude);
-  return Math.sin(latitudeDifference / 2) ** 2 +
-    Math.cos(radians(from.latitude)) * Math.cos(radians(to.latitude)) * Math.sin(longitudeDifference / 2) ** 2;
-}
 
 export function NearbyPlaces({ markers }: { markers: Marker[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -58,10 +48,7 @@ export function NearbyPlaces({ markers }: { markers: Marker[] }) {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         if (request.current !== attempt || !dialog.current?.open) return;
-        const places = markers
-          .map((place) => ({ place, order: distanceOrder(coords, place.coordinates) }))
-          .sort((a, b) => a.order - b.order)
-          .map(({ place }) => place);
+        const places = sortByDistance(coords, markers);
         setResult({ kind: "ready", places });
       },
       ({ code }) => {
