@@ -1520,3 +1520,61 @@ test("31: salir del mapa en plena animación de acercar no lanza errores", async
   await page.waitForTimeout(600);
   expect(errors).toEqual([]);
 });
+
+test("F048: pide ubicación al pulsar, ordena todos los lugares localmente y mantiene el mapa", async ({ page, context }) => {
+  const point = { latitude: 5.068912374, longitude: -75.517412374 };
+  await context.setGeolocation(point);
+  await place("Lugar lejano", { latitude: -34.6, longitude: 151.2 });
+  await place("Lugar más cercano", A);
+  await place("Lugar intermedio", { latitude: 6.25, longitude: -75.56 });
+  await place("Lugar sin coordenadas", null);
+  await intercept(page);
+  const traffic = requests(page);
+  await page.addInitScript(() => {
+    const getPosition = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    navigator.geolocation.getCurrentPosition = (...args) => {
+      const root = document.documentElement;
+      root.dataset.locationCalls = String(Number(root.dataset.locationCalls ?? 0) + 1);
+      getPosition(...args);
+    };
+  });
+  await open(page);
+  await expect(markers(page)).toHaveCount(3);
+  await expect(loadedTiles(page).first()).toBeVisible();
+  const marker = markers(page).first();
+  const position = await anchor(marker);
+  await expect(page.locator("html")).not.toHaveAttribute("data-location-calls");
+
+  const nearby = button(page, "Cerca de mí");
+  const dialog = page.getByRole("dialog", { name: "Cerca de mí" });
+  await nearby.click();
+  await expect(dialog.getByRole("alert")).toContainText("No diste permiso");
+  await button(dialog, "Cerrar").click();
+  await expect(map(page)).toBeVisible();
+
+  await context.grantPermissions(["geolocation"]);
+  await nearby.click();
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    /Lugar más cercano · /,
+    /Lugar intermedio · /,
+    /Lugar lejano · /,
+  ]);
+  await expect(page.locator("html")).toHaveAttribute("data-location-calls", "2");
+  await context.clearPermissions();
+  await expect(dialog.getByRole("alert")).toContainText("No diste permiso");
+  await expect(dialog.getByRole("listitem")).toHaveCount(0);
+  await button(dialog, "Cerrar").click();
+  expect(await anchor(marker)).toEqual(position);
+  for (const request of traffic.all) {
+    const payload = JSON.stringify([request.url(), request.headers(), request.postData()]);
+    expect(payload).not.toContain(String(point.latitude));
+    expect(payload).not.toContain(String(point.longitude));
+  }
+});
+
+test("F048: el aviso anterior impide usar Cerca de mí", async ({ page }) => {
+  await intercept(page);
+  await open(page, PEOPLE.oldNotice);
+  await expect(page).toHaveURL("/");
+  await expect(button(page, "Cerca de mí")).toHaveCount(0);
+});

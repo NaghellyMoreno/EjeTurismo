@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { NearbyPlaces } from "./nearby-places";
 import { codeOf } from "../all-pages";
 import { mapTexts as t, miniappTexts } from "../texts";
 
@@ -66,7 +67,10 @@ export function MapScreen() {
 
   return (
     <main className="screen map-screen" data-testid="map-screen">
-      <h1>{t.title}</h1>
+      <header className="map-heading">
+        <h1>{t.title}</h1>
+        {state.kind === "ready" && <NearbyPlaces markers={state.markers} />}
+      </header>
       {state.kind === "loading" && <p>{miniappTexts.loading}</p>}
       {state.kind === "session-error" && <p data-testid="session-error">{miniappTexts.sessionExpired}</p>}
       {state.kind === "load-error" && (

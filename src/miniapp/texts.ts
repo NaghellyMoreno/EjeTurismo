@@ -268,6 +268,10 @@ export const visitorHomeTexts = {
 // M14 (F047): textos aprobados en D-268 y la atribución de D-238. "Ver ubicación", "Cargando…" y la sesión vencida ya existen.
 export const mapTexts = {
   title: "Mapa",
+  nearby: "Cerca de mí",
+  nearbyLoading: "Esperando tu ubicación…",
+  nearbyDenied: "No diste permiso para usar tu ubicación. Puedes seguir usando el mapa.",
+  nearbyUnavailable: "No pudimos obtener tu ubicación. Puedes seguir usando el mapa.",
   label: "Mapa de lugares publicados",
   empty: "Todavía no hay lugares en el mapa.",
   loadError: "No pudimos cargar los lugares del mapa. Inténtalo de nuevo.",

@@ -1188,8 +1188,31 @@ body {
   padding: 0.25rem 0 0;
 }
 
-.screen.map-screen > h1 {
+.screen.map-screen > .map-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   margin: 0 1rem 0.5rem;
+}
+
+.screen .map-heading h1 {
+  margin: 0;
+}
+
+.nearby-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: 75dvh;
+  padding: 1rem;
+  border: 1px solid var(--color-secondary);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.nearby-dialog li + li {
+  margin-top: 0.5rem;
 }
 
 .screen.map-screen > p,
