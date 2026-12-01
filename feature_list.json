@@ -745,7 +745,7 @@
       "En el entorno de pruebas, bloquear el servicio de mapas de OpenStreetMap, abrir el mapa y verificar que la Mini App muestra un mensaje claro en español y que las demás pantallas y el bot siguen funcionando (sección 3.11)",
       "Verificar que el mapa no ofrece filtros por municipio ni categoría ni un catálogo de fichas con fotos (D-030, D-209; Inferido)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F048",
