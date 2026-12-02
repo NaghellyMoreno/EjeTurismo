@@ -522,6 +522,18 @@ body {
   white-space: normal;
 }
 
+/* Bitácora (F049): los nombres largos se parten en lugar de desbordar la tarjeta, la ficha o la confirmación. */
+.screen[data-testid="travel-log-screen"] .item-name {
+  white-space: normal;
+}
+
+.screen[data-testid="travel-log-screen"] .item-name,
+.screen[data-testid="travel-log-screen"] .item-meta,
+.screen[data-testid="travel-log-screen"] h1,
+.screen[data-testid="travel-log-screen"] p {
+  overflow-wrap: anywhere;
+}
+
 .screen.travel-routes li,
 .screen.travel-routes [role="alertdialog"] p {
   overflow-wrap: anywhere;

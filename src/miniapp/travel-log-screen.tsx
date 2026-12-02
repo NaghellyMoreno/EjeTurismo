@@ -4,9 +4,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { formatBogotaDate } from "@/lib/time";
 import { createApiClient } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
-import { allPages, codeOf, PAGE_SIZE, RequestFailure } from "./all-pages";
+import { allPages, codeOf, RequestFailure } from "./all-pages";
 import { miniappTexts } from "./texts";
 
 type Summary = components["schemas"]["TravelLogEntrySummary"];
@@ -18,6 +19,9 @@ const ROOT = "/api/v1/me/travel-log";
 const REMOVE_ENTRY = "place";
 const MAX_BYTES = 5_000_000;
 const MAX_PHOTOS = 5;
+const dayOf = (markedOn: string) => formatBogotaDate(new Date(`${markedOn}T12:00:00-05:00`));
+const PAGE_SIZE = 20;
+const failed = "No pudimos completar la operación. Inténtalo de nuevo.";
 const loadFailed = "No pudimos cargar tu bitácora. Inténtalo de nuevo.";
 
 function PrivatePhoto({ entryId, photo, initData }: { entryId: string; photo: Photo; initData: string }) {
@@ -97,7 +101,7 @@ export function TravelLogScreen({ entryId }: { entryId?: string }) {
     try {
       await action(createApiClient(initData.current));
     } catch {
-      setMessage("No pudimos completar la operación. Inténtalo de nuevo.");
+      setMessage(failed);
     } finally {
       busy.current = false;
       setWorking(false);
@@ -107,7 +111,7 @@ export function TravelLogScreen({ entryId }: { entryId?: string }) {
   function handleError(status: number, error: { detail?: string } | undefined) {
     if (status === 401) setState({ kind: "session-error" });
     else if (codeOf(error) === "consent_required") router.replace("/");
-    else setMessage(error?.detail ?? "No pudimos completar la operación.");
+    else setMessage(error?.detail ?? (status >= 500 ? failed : "No pudimos completar la operación."));
   }
 
   function remove(entryId: string, target: string) {
@@ -162,13 +166,13 @@ export function TravelLogScreen({ entryId }: { entryId?: string }) {
       )}
       {message && <p className="notice" role="alert">{message}</p>}
       {state.kind === "list" && (
-        state.entries.length === 0 ? <p>Tu bitácora está vacía. Marca un lugar como conocido desde el bot.</p> :
+        state.entries.length === 0 ? <p>Tu bitácora está vacía. Agrega un lugar a tu bitácora desde el bot.</p> :
           <div className="list">
             {state.entries.map((entry) => (
               <Link key={entry.id} className="item-card" href={`/bitacora/${entry.id}`}>
                 <span className="item-copy">
                   <span className="item-name">{entry.place.name}</span>
-                  <span className="item-meta">{entry.place.municipality.name} · <time dateTime={entry.markedOn}>{entry.markedOn}</time> · {entry.photoCount} {entry.photoCount === 1 ? "foto" : "fotos"}</span>
+                  <span className="item-meta">{entry.place.municipality.name} · <time dateTime={entry.markedOn}>{dayOf(entry.markedOn)}</time> · {entry.photoCount} {entry.photoCount === 1 ? "foto" : "fotos"}</span>
                 </span>
               </Link>
             ))}
@@ -177,7 +181,7 @@ export function TravelLogScreen({ entryId }: { entryId?: string }) {
       {state.kind === "entry" && (
         <>
           <Link href="/bitacora" className="textlink">Volver a mi bitácora</Link>
-          <p>{state.entry.place.municipality.name} · <time dateTime={state.entry.markedOn}>{state.entry.markedOn}</time></p>
+          <p>{state.entry.place.municipality.name} · <time dateTime={state.entry.markedOn}>{dayOf(state.entry.markedOn)}</time></p>
           <section className="settings-card">
             <h2>Fotos privadas</h2>
             <p>{state.entry.photoCount} de {MAX_PHOTOS} fotos. Hasta 5 MB por foto.</p>
