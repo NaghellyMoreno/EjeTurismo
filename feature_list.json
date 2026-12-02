@@ -783,7 +783,7 @@
       "Con la bitácora vacía, verificar que la Mini App muestra un mensaje claro que explica cómo agregar lugares",
       "Con una cuenta que solo aceptó la versión \"2026-11-v3\", intentar agregar un lugar y verificar que se muestra el aviso \"2026-11-v4\" y no se guarda nada (D-039, D-215)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F050",
