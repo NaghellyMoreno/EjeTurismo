@@ -853,7 +853,7 @@
       "Con el administrador principal con un lugar en su bitácora, intentar revocar y verificar que el sistema lo impide y la bitácora no cambia (D-020)",
       "Aplicar \"Revocar rol\" a un prestador con un lugar en su bitácora y verificar que su bitácora no cambia (Inferido)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F054",
