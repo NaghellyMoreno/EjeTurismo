@@ -30,3 +30,12 @@ export async function downloadPhoto(url: string, env: Record<string, string | un
   if (!response.ok) throw new Error("photo_download_failed");
   return { bytes: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get("content-type") ?? "image/jpeg" };
 }
+
+// Lectura en flujo para la bitácora (D-279): con Vercel Blob la respuesta de la API reenvía el cuerpo sin armarlo entero en memoria,
+// porque Vercel Functions limita a 4,5 MB las respuestas que no van en flujo y las fotos llegan a 5 000 000 bytes.
+export async function openPhoto(url: string, env: Record<string, string | undefined> = process.env): Promise<{ body: ReadableStream<Uint8Array> | Uint8Array; contentType: string }> {
+  if (isMemoryStorageEnabled(env)) return downloadPhoto(url, env).then(({ bytes, contentType }) => ({ body: bytes, contentType }));
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error("photo_download_failed");
+  return { body: response.body, contentType: response.headers.get("content-type") ?? "image/jpeg" };
+}

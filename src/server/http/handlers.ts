@@ -59,7 +59,7 @@ import {
 import type { CatalogKind, ConsentState } from "@/server/services";
 import { addTravelLogEntry, createTravelLogPhotoUpload, getMyTravelLog, getTravelLogEntry, getTravelLogPhotoPath,
   registerTravelLogPhoto, removeTravelLogEntry, removeTravelLogPhoto } from "@/server/services/travel-log";
-import { downloadPhoto, getStorage } from "@/server/storage";
+import { getStorage, openPhoto } from "@/server/storage";
 import type { Deps } from "./deps";
 import { fromError, internalError, json, problem, unauthenticated } from "./problem";
 
@@ -704,7 +704,7 @@ export const addTravelLogEntryHandler = (deps: Deps) => travelLogHandler(deps, a
   json(await addTravelLogEntry(deps.db(), actor, await request.json().catch(() => undefined), deps.now()), 201));
 
 export const getTravelLogEntryHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) =>
-  json(await getTravelLogEntry(deps.db(), actor, entryId, request.url)));
+  json(await getTravelLogEntry(deps.db(), actor, entryId, deps.config().appBaseUrl ?? request.url)));
 
 export const removeTravelLogEntryHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) => {
   await removeTravelLogEntry(deps.db(), actor, entryId, new URL(request.url).searchParams, deps.now(), deps.storage?.());
@@ -715,14 +715,14 @@ export const createTravelLogPhotoUploadHandler = (deps: Deps) => travelLogHandle
   json(await createTravelLogPhotoUpload(deps.db(), deps.config(), actor, entryId, await request.json().catch(() => undefined), deps.now(), deps.storage?.()), 201));
 
 export const registerTravelLogPhotoHandler = (deps: Deps) => travelLogHandler(deps, async (request, actor, { entryId }) =>
-  json(await registerTravelLogPhoto(deps.db(), deps.config(), actor, entryId, await request.json().catch(() => undefined), request.url, deps.now(), deps.storage?.()), 201));
+  json(await registerTravelLogPhoto(deps.db(), deps.config(), actor, entryId, await request.json().catch(() => undefined), deps.config().appBaseUrl ?? request.url, deps.now(), deps.storage?.()), 201));
 
 export const getTravelLogPhotoHandler = (deps: Deps) => travelLogHandler(deps, async (_request, actor, { entryId, photoId }) => {
   const photo = await getTravelLogPhotoPath(deps.db(), actor, entryId, photoId ?? "");
   const storage = deps.storage?.() ?? getStorage();
   const signed = await storage.createReadUrl(photo.blob_pathname, new Date(deps.now().getTime() + 60_000));
-  const file = await downloadPhoto(signed);
-  return new Response(new Uint8Array(file.bytes), {
+  const file = await openPhoto(signed);
+  return new Response(file.body as BodyInit, {
     headers: { "Cache-Control": "private, no-store", "Content-Type": photo.content_type, "X-Content-Type-Options": "nosniff" },
   });
 });

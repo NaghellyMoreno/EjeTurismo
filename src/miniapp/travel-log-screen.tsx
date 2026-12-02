@@ -140,8 +140,8 @@ export function TravelLogScreen({ entryId }: { entryId?: string }) {
       if (!issued.data) return handleError(issued.response.status, issued.error);
       const put = await fetch(issued.data.uploadUrl, {
         method: issued.data.method, headers: { "Content-Type": issued.data.contentType }, body: file,
-      });
-      if (!put.ok) {
+      }).catch(() => undefined);
+      if (!put?.ok) {
         setMessage("No pudimos subir la foto. Inténtalo de nuevo.");
         return;
       }
@@ -185,6 +185,7 @@ export function TravelLogScreen({ entryId }: { entryId?: string }) {
           <section className="settings-card">
             <h2>Fotos privadas</h2>
             <p>{state.entry.photoCount} de {MAX_PHOTOS} fotos. Hasta 5 MB por foto.</p>
+            {state.entry.photoCount >= MAX_PHOTOS && <p>Ya tienes 5 fotos en este lugar. Quita una para subir otra.</p>}
             <p id="travel-log-photo-note">Si subes una foto en la que aparece otra persona, debes contar con su autorización.</p>
             <label htmlFor="travel-log-upload">Subir una foto</label>
             <input id="travel-log-upload" type="file" accept="image/jpeg,image/png" aria-describedby="travel-log-photo-note"

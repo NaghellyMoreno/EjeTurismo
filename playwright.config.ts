@@ -43,6 +43,8 @@ export default defineConfig({
       // F020: almacén de fotos en memoria y cuota global baja (100 000 bytes) para llegar a ella con pocas fotos de prueba.
       STORAGE_DRIVER: "memory",
       BLOB_STORAGE_QUOTA_BYTES: "100000",
+      // F050: cuota de la bitácora algo mayor que una foto de 5 000 000 bytes, para probar el borde y también llegar a la cuota.
+      BLOB_TRAVEL_LOG_QUOTA_BYTES: "5100000",
     },
   },
 });
