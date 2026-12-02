@@ -764,7 +764,7 @@
       "Verificar que el bot no pide compartir la ubicación de Telegram para esta función (D-218, D-213)",
       "Con una cuenta que solo aceptó la versión \"2026-11-v3\", abrir la Mini App y verificar que se muestra el aviso \"2026-11-v4\" antes de poder usar \"Cerca de mí\" (D-215)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F049",
