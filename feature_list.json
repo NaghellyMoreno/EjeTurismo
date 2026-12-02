@@ -819,7 +819,7 @@
       "Sin sesión, abrir la dirección de la foto de V1 y verificar que no se obtiene la imagen",
       "Abrir con V2 la Mini App y verificar que su bitácora no muestra nada de V1"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F052",
