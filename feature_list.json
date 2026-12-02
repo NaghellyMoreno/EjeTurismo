@@ -834,7 +834,7 @@
       "Llenar la cuota de la bitácora y verificar que la siguiente foto de bitácora se rechaza y que una foto de ficha no se ve afectada por esa cuota",
       "Verificar que siguen vigentes los límites de F020: 10 fotos por ficha enviada a aprobación, 5 MB por foto y 2 GB por ficha (D-031, D-042)"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "F053",
