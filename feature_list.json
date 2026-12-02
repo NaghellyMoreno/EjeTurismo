@@ -869,6 +869,6 @@
       "Verificar que R2, que queda con una sola parada, se conserva y sigue visible para el visitante con esa parada (D-234)",
       "Ejecutar la tarea de nuevo y verificar que no cambia nada (D-043)"
     ],
-    "passes": false
+    "passes": true
   }
 ]
