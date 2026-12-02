@@ -221,7 +221,7 @@ export const es = {
   },
   // B02 y B03: revocar mi autorización (D-018, D-019, D-023, D-134). Ningún texto lleva datos personales.
   travelLog: {
-    mark: "Marcar como conocido",
+    mark: "Agregar a mi bitácora",
     open: "Mi bitácora",
     added: "Agregaste este lugar a tu bitácora.",
     duplicate: "Este lugar ya está en tu bitácora.",
