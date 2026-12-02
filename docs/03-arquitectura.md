@@ -114,6 +114,7 @@ erDiagram
   listings ||--o{ travel_log_entries : "lugar conocido"
   travel_log_entries ||--o{ travel_log_photos : "fotos privadas (máx. 5)"
   travel_log_entries ||--o{ travel_log_photo_uploads : "subidas en curso"
+  travel_log_photo_uploads ||--o| travel_log_photos : "registrada como (FK compuesta)"
 ```
 
 ### Entidades
@@ -140,7 +141,9 @@ erDiagram
 | `bot_sessions` | `account_id` (PK, FK `CASCADE`), `data` (jsonb), `updated_at` | Solo con el aviso vigente aceptado. El número de identidad solo va sellado (AES-256-GCM, con vencimiento), nunca en claro (ADR 0015) | ADR 0015 |
 | `processed_updates` | `update_id` (bigint, PK), `received_at` | Idempotencia del webhook, solo para cuentas existentes. Sin ID de Telegram | ADR 0008 |
 | `rate_limit_counters` | `account_id` (FK `accounts`, `ON DELETE CASCADE`), `action`, `window_start`, `count` | PK `(account_id, action, window_start)`. Sin IP ni ID de Telegram: solo cuentan personas que aceptaron el aviso (D-008, D-039) | ADR 0006 |
-| `retention_settings` | `id` (único), `deadline` (date, 2027-01-31), `executed_at` | Lo lee la función de eliminación, que se ejecuta una sola vez | D-021, D-043; ADR 0007 |
+| `retention_settings` | `id` (booleano, PK, `DEFAULT true`, `CHECK (id)`: una sola fila), `deadline` (date, 2027-01-31), `executed_at` | Lo lee la función de eliminación, que se ejecuta una sola vez | D-021, D-043; ADR 0007 |
+
+Nota 2026-12-02: `retention_settings.id` corregido a booleano de una sola fila, según la migración de F038.
 
 Ampliación del visitante (ADR 0018 a 0021). Columnas nuevas y tablas nuevas; ninguna columna existente cambia:
 
@@ -151,10 +154,13 @@ Ampliación del visitante (ADR 0018 a 0021). Columnas nuevas y tablas nuevas; ni
 | `listing_version_recommendations` | `version_id` (FK `CASCADE`), `position`, `recommended_listing_id` (FK `listings`, `CASCADE`) | PK `(version_id, position)`; CHECK `position BETWEEN 1 AND 10` (D-210); único `(version_id, recommended_listing_id)`; disparador al insertar: versión `draft` de ficha de prestador, ficha recomendada distinta de la propia y con versión `published`. Se copian al crear el borrador | F043 a F045; D-210 |
 | `travel_routes` | `id`, `name` (≤ 100), `name_normalized` (único), `description` (≤ 1500), `municipality_id` (nulo), `created_by_account_id`, `updated_by_account_id` (FK `SET NULL`), `created_at`, `updated_at` | CHECK de longitudes (D-222). Sin borrado desde la API (D-226): `eje_app` sin `DELETE`. Cada cambio deja `audit_events` | F040, F041; D-211, D-222, D-226 |
 | `travel_route_stops` | `travel_route_id` (FK `CASCADE`), `position`, `listing_id` (FK `listings`, `CASCADE`) | PK `(travel_route_id, position)`; CHECK `position BETWEEN 1 AND 10`; único `(travel_route_id, listing_id)`; disparador: ficha con versión `published`. El mínimo de 2 lo exige `app.save_travel_route(...)` al guardar, no la tabla (D-234) | F040 a F042, F054; D-220, D-234 |
-| `travel_log_entries` | `id`, `account_id` (FK `CASCADE`), `listing_id` (FK `CASCADE`), `marked_on` (`date`, por defecto el día en America/Bogota; sin privilegio de columna para `eje_app`), `created_at` | Único `(account_id, listing_id)`; disparador: ficha con versión `published` (D-214). Sin máximo de lugares (D-227) | F049; D-214, D-231 |
-| `travel_log_photos` | `id`, `entry_id` (FK `CASCADE`), `blob_pathname` (único, prefijo `travel-log/`), `content_type`, `size_bytes` (1 a 5 000 000), `position`, `created_at` | Disparador con bloqueo de la entrada: máximo 5 por lugar (D-214). Sin `telegram_file_id`: no se envían a Telegram | F050 a F053; D-214 |
-| `travel_log_photo_uploads` | `id`, `entry_id` (FK `CASCADE`), `pathname`, `declared_size`, `content_type`, `expires_at`, `registered_at` | Cuenta para la cuota de la bitácora mientras no vence (ADR 0020) | F050, F052; D-216 |
+| `travel_log_entries` | `id`, `account_id` (FK `CASCADE`), `listing_id` (FK `CASCADE`), `marked_on` (`date`, columna generada `STORED`: fecha de `created_at` en America/Bogota; no se escribe directamente), `created_at` | Único `(account_id, listing_id)`; disparador: ficha con versión `published` (D-214). Sin máximo de lugares (D-227) | F049; D-214, D-231 |
+| `travel_log_photos` | `id`, `entry_id` (FK `CASCADE`), `blob_pathname` (único, prefijo `travel-log/`), `content_type`, `size_bytes` (1 a 5 000 000), `position` (1 a 5), `created_at` | CHECK `position BETWEEN 1 AND 5` y único `(entry_id, position)`: máximo 5 por lugar (D-214). FK compuesta `(id, entry_id, blob_pathname, content_type)` a `travel_log_photo_uploads (id, entry_id, pathname, content_type)`, `CASCADE`: solo se registra una foto de una subida propia de esa entrada. Sin `telegram_file_id`: no se envían a Telegram | F050 a F053; D-214 |
+| `travel_log_photo_uploads` | `id`, `entry_id` (FK `CASCADE`), `pathname` (único, prefijo `travel-log/`), `declared_size`, `content_type`, `expires_at`, `registered_at` | Único `(id, entry_id, pathname, content_type)`, destino de la FK compuesta. Cuenta para la cuota de la bitácora mientras no vence (ADR 0020). Al borrarse, un disparador encola su archivo en `travel_log_deletions` | F050, F052; D-216 |
+| `travel_log_deletions` | `pathname` (PK), `retry_until` | Cola de archivos de Blob de la bitácora por borrar tras quitar fotos o lugares; la llena el disparador de `travel_log_photo_uploads`. Sin FK. `eje_app` solo `SELECT`/`DELETE` | F050, F053, F054 |
 | `rate_limit_counters` (acción nueva) | `travel_log_photo_upload` | Mismo esquema; 30 por hora y cuenta (D-237). Contador propio, independiente de `photo_upload` de las fichas: uno no resta al otro (D-278) | ADR 0006, 0020 |
+
+Nota 2026-12-02: alineado con la migración de la bitácora: `marked_on` es columna generada, el máximo de 5 fotos lo dan `position` y el único `(entry_id, position)` (no un disparador), se agrega la FK compuesta a la subida y la tabla `travel_log_deletions`.
 
 Relaciones clave y por qué (guía de agentes, architect):
 - **Prestador, negocio y ficha son distintos.** El prestador es una cuenta con permiso `provider`, el negocio es la unidad de separación y la ficha es el contenido (ADR 0004).
