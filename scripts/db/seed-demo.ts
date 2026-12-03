@@ -12,6 +12,7 @@
 // V (visitante) no se crea: el guion la necesita sin aviso aceptado (sesión 0).
 // No imprime ID de Telegram, números de identidad ni la URL de conexión.
 import pg from "pg";
+import { poolSsl } from "../../src/server/db/index.ts";
 import { encryptIdentityNumber, identityHash } from "../../src/server/domain/identity.ts";
 import { isGoogleMapsUrl } from "../../src/server/domain/maps-url.ts";
 import { normalizeName } from "../../src/server/domain/normalize-name.ts";
@@ -314,8 +315,10 @@ async function main(): Promise<void> {
   const encryptionKey = keyFromEnv("IDENTITY_ENCRYPTION_KEY");
   const hashKey = keyFromEnv("IDENTITY_HASH_KEY");
 
-  const ca = process.env.DATABASE_CA_CERT;
-  const client = new pg.Client({ connectionString, ssl: local ? false : ca ? { ca } : true });
+  // En la nube, el mismo SSL verificado que la aplicación (DATABASE_CA_CERT, ADR 0012). `sslmode` se quita de la URL porque
+  // `pg` lo aplica por encima de `ssl` y entonces no usa el certificado de Supabase.
+  const url = local ? connectionString : connectionString.replace(/([?&])sslmode=[^&]*&?/i, "$1").replace(/[?&]$/, "");
+  const client = new pg.Client({ connectionString: url, ssl: poolSsl(url, process.env.DATABASE_CA_CERT) });
   await client.connect();
   const q = (text: string, values: unknown[] = []) => client.query(text, values);
   const one = async <T = string>(text: string, values: unknown[] = [], column = "id"): Promise<T> => (await q(text, values)).rows[0][column] as T;
