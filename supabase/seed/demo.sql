@@ -1,0 +1,3 @@
+-- Los datos de demostración no se cargan desde este archivo: el registro de prestador guarda el número de identidad cifrado
+-- con IDENTITY_ENCRYPTION_KEY (AES-256-GCM, ADR 0005), y psql no puede hacerlo. Los carga scripts/db/seed-demo.ts, que
+-- llaman `pnpm db:seed` (local) y `pnpm db:seed:demo [--nube]`.
