@@ -189,8 +189,9 @@ test("4: una cuenta sin rol abre /mapa y ve el mapa de OpenStreetMap con su atri
 
 const NAV = {
   visitor: ["Inicio", "Mapa", "Mi bitácora", "Cuenta"],
-  provider: ["Inicio", "Fichas", "Crear", "Mapa", "Mi bitácora", "Cuenta"],
-  admin: ["Inicio", "Catálogos", "Crear", "Mapa", "Mi bitácora", "Cuenta"],
+  // D-290: prestador y administrador no ven las opciones de visitante (Mapa ni Mi bitácora).
+  provider: ["Inicio", "Fichas", "Crear", "Cuenta"],
+  admin: ["Inicio", "Catálogos", "Crear", "Cuenta"],
 };
 const ROLES: [string, number, string[]][] = [
   ["sin rol", PEOPLE.visitor, NAV.visitor],
@@ -206,6 +207,11 @@ for (const [label, userId, tabs] of ROLES) {
     await open(page, userId);
     await expect(nav(page).getByRole("link")).toHaveText(tabs);
     const tab = nav(page).getByRole("link", { name: "Mapa", exact: true });
+    if (!tabs.includes("Mapa")) {
+      await expect(tab).toHaveCount(0);
+      await expect(nav(page).locator("a[href='/mapa'], a[href='/bitacora']")).toHaveCount(0);
+      return;
+    }
     await expect(tab).toHaveAttribute("href", "/mapa");
     await expect(tab).toHaveAttribute("aria-current", "page");
     await expect(nav(page).locator("[aria-current='page']")).toHaveCount(1);
@@ -233,17 +239,16 @@ for (const [label, userId, view] of [
 }
 
 for (const [label, userId, view] of [["prestador", PEOPLE.provider, "role-provider"], ["administrador", PEOPLE.admin, "role-admin"]] as const) {
-  test(`5: el inicio de ${label} no gana enlaces al mapa; la pestaña lo abre y volver regresa`, async ({ page }) => {
+  // D-290: ni el inicio ni la barra inferior de prestador y administrador enlazan al mapa.
+  test(`5: el inicio y la barra inferior de ${label} no tienen enlaces al mapa`, async ({ page }) => {
     await intercept(page);
     await open(page, userId, { path: "/" });
     await expect(page.getByTestId(view)).toBeVisible();
     await expect(page.getByTestId("miniapp-home").locator("a[href='/mapa']")).toHaveCount(0);
     await expect(page.getByText(T.viewMap)).toHaveCount(0);
-    await nav(page).getByRole("link", { name: "Mapa", exact: true }).click();
-    await ready(page);
-    await telegramBack(page);
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByTestId(view)).toBeVisible();
+    await expect(nav(page)).toBeVisible();
+    await expect(nav(page).getByRole("link", { name: "Mapa", exact: true })).toHaveCount(0);
+    await expect(nav(page).locator("a[href='/mapa']")).toHaveCount(0);
   });
 }
 
@@ -1632,6 +1637,7 @@ test.describe("marcadores superpuestos al tacto", () => {
 
 // ---- Enlace a la bitácora en el inicio (criterio 5; D-275) ----------------------------------------------------
 
+// D-290: prestador y administrador tampoco la tienen en la barra inferior.
 for (const [label, userId, view, count] of [
   ["sin registro", PEOPLE.visitor, "register-hint", 1],
   ["con registro pendiente", PEOPLE.pending, "registration-pending", 1],
@@ -1639,11 +1645,13 @@ for (const [label, userId, view, count] of [
   ["de prestador", PEOPLE.provider, "role-provider", 0],
   ["de administrador", PEOPLE.admin, "role-admin", 0],
 ] as const) {
-  test(`5: el inicio ${label} tiene ${count} enlace a "Mi bitácora" y la barra inferior la conserva`, async ({ page }) => {
+  test(`5: el inicio ${label} y su barra inferior tienen ${count} enlace a "Mi bitácora"`, async ({ page }) => {
     await intercept(page);
     await open(page, userId, { path: "/" });
     await expect(page.getByTestId(view)).toBeVisible();
-    await expect(nav(page).getByRole("link", { name: "Mi bitácora", exact: true })).toHaveAttribute("href", "/bitacora");
+    const tab = nav(page).getByRole("link", { name: "Mi bitácora", exact: true });
+    if (count === 1) await expect(tab).toHaveAttribute("href", "/bitacora");
+    else await expect(tab).toHaveCount(0);
     const home = page.getByTestId("miniapp-home");
     await expect(home.locator("a[href='/bitacora']")).toHaveCount(count);
     await expect(home.getByRole("link", { name: "Mi bitácora", exact: true })).toHaveCount(count);

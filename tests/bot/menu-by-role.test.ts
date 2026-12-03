@@ -31,7 +31,7 @@ const count = async (table: string) => Number((await rows(`select count(*) from 
 const allButtons = () => t.messages().flatMap((m) => buttonsOf(m.payload));
 // F035 y F014: los botones del menú de prestador son "Mis fichas" y "Revocar mi autorización" (en el mensaje de bienvenida); sin botón de registro.
 // F032: el menú de prestador suma "Mis solicitudes" (criterio 23 de F032, D-192).
-const PROVIDER_MENU_BUTTONS = [es.menu.myListings, es.providerRequests.menuButton, es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.selfRevoke.button];
+const PROVIDER_MENU_BUTTONS = [es.menu.myListings, es.providerRequests.menuButton, es.selfRevoke.button];
 const noButtons = () => allButtons().join() === PROVIDER_MENU_BUTTONS.join();
 
 beforeAll(() => void (owner = ownerPool()));

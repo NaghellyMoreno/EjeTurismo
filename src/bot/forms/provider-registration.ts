@@ -100,7 +100,8 @@ const confirmKeyboard = () => new InlineKeyboard().text(es.provider.confirmButto
 const canRegister = (info: AccountContext) =>
   info.roles.length === 0 && !info.isPrincipalAdmin && (info.registrationStatus === null || info.registrationStatus === "rejected");
 
-// Opciones de visitante de B02: "Explorar", "Rutas viajeras" (F042) y "Mapa", que abre M14 en la Mini App (F047).
+// Opciones de visitante de B02: "Explorar", "Rutas viajeras" (F042) y "Mapa", que abre M14 en la Mini App (F047). Solo para
+// cuentas sin rol de prestador ni de administrador (D-290).
 const exploreRow = (mapUrl: string | null, keyboard = new InlineKeyboard()) => {
   keyboard.text(es.menu.exploreButton, EXPLORE_START).row().text(es.travelRoutes.button, ROUTES_START).row();
   return mapUrl ? keyboard.webApp(es.map.button, mapUrl).row() : keyboard;
@@ -109,16 +110,16 @@ const exploreRow = (mapUrl: string | null, keyboard = new InlineKeyboard()) => {
 const isAdmin = (info: AccountContext) => info.isPrincipalAdmin || info.roles.includes("admin");
 
 async function showMenu(ctx: Context, deps: FormDeps, info: AccountContext) {
-  const mapUrl = mapAppUrl(deps.config().appBaseUrl);
   // B06 mínimo (D-091, D-102): el administrador ve "Registros pendientes" y "Autorizar administrador"; el menú completo es de F005 y siguientes.
-  if (isAdmin(info)) return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(mapUrl, adminKeyboard())));
-  // B02 del prestador: Mis fichas, Mis solicitudes, Explorar, Rutas viajeras, Mapa y revocar; sin el aviso provisional de F003 (D-204).
+  // Sin las opciones de visitante (D-290).
+  if (isAdmin(info)) return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(adminKeyboard()));
+  // B02 del prestador: Mis fichas, Mis solicitudes y revocar, sin las opciones de visitante (D-290) ni el aviso provisional de F003 (D-204).
   if (info.roles.includes("provider")) {
-    return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(exploreRow(mapUrl, new InlineKeyboard().text(es.menu.myListings, MY_LISTINGS).row().text(es.providerRequests.menuButton, MY_REQUESTS).row())));
+    return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(new InlineKeyboard().text(es.menu.myListings, MY_LISTINGS).row().text(es.providerRequests.menuButton, MY_REQUESTS).row()));
   }
   // B05: con el registro pendiente, el estado ocupa el lugar del menú. Se ofrece revocar la autorización (F034 y F035).
   if (info.registrationStatus === "pending") return send(ctx, withSelfRevoke(es.provider.pending), addSelfRevokeButton());
-  const keyboard = exploreRow(mapUrl);
+  const keyboard = exploreRow(mapAppUrl(deps.config().appBaseUrl));
   if (canRegister(info)) keyboard.text(es.menu.registerButton, REGISTER).row();
   return send(ctx, withSelfRevoke(es.menu.welcome), addSelfRevokeButton(keyboard));
 }

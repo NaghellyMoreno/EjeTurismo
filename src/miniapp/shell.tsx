@@ -64,14 +64,15 @@ function trackHistoryDepth() {
 
 type Tab = { href: string; label: string; icon: typeof House; special?: boolean };
 
-// Pestañas según el rol que informa `getMe`; el administrador prevalece sobre el prestador (D-116).
+// Pestañas según el rol que informa `getMe`; el administrador prevalece sobre el prestador (D-116). Mapa y Mi bitácora son
+// opciones de visitante: solo las ve la cuenta sin rol (D-290).
 function tabsFor(me: Me): Tab[] {
   const home: Tab = { href: "/", label: t.nav.home, icon: House };
   const map: Tab = { href: "/mapa", label: t.nav.map, icon: MapIcon };
   const travelLog: Tab = { href: "/bitacora", label: t.nav.travelLog, icon: BookOpen };
   const account: Tab = { href: "/cuenta", label: t.nav.account, icon: UserRound };
-  if (me.roles.includes("admin")) return [home, { href: "/catalogos", label: t.nav.catalogs, icon: LayoutGrid }, { href: "/atractivos", label: t.nav.create, icon: Plus, special: true }, map, travelLog, account];
-  if (me.roles.includes("provider")) return [home, { href: "/fichas", label: t.nav.listings, icon: FileText }, { href: "/fichas/nueva", label: t.nav.create, icon: Plus, special: true }, map, travelLog, account];
+  if (me.roles.includes("admin")) return [home, { href: "/catalogos", label: t.nav.catalogs, icon: LayoutGrid }, { href: "/atractivos", label: t.nav.create, icon: Plus, special: true }, account];
+  if (me.roles.includes("provider")) return [home, { href: "/fichas", label: t.nav.listings, icon: FileText }, { href: "/fichas/nueva", label: t.nav.create, icon: Plus, special: true }, account];
   return [home, map, travelLog, account];
 }
 

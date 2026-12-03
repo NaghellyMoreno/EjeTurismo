@@ -47,12 +47,15 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("criterio 1: entrada", () => {
-  it("todas las cuentas con el aviso vigente ven Explorar con el prefijo exp: y el registro se conserva", async () => {
-    for (const user of [VISITOR, A6, ADMIN]) {
+  it("la cuenta sin rol ve Explorar con el prefijo exp:, prestador y administrador no lo ven (D-290) y el registro se conserva", async () => {
+    t.clear();
+    await say(VISITOR, "/start");
+    const explore = buttons(0).find((b) => b.text === es.menu.exploreButton);
+    expect(explore?.callback_data?.startsWith("exp:")).toBe(true);
+    for (const user of [A6, ADMIN]) {
       t.clear();
       await say(user, "/start");
-      const explore = buttons(0).find((b) => b.text === es.menu.exploreButton);
-      expect(explore?.callback_data?.startsWith("exp:")).toBe(true);
+      expect(buttons(0).some((b) => b.text === es.menu.exploreButton)).toBe(false);
     }
     t.clear();
     await say(VISITOR, "/start");

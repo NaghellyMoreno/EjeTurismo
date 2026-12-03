@@ -118,12 +118,12 @@ describe("criterio 1: botón en B02", () => {
   const E = es.menu.exploreButton;
   const R = es.selfRevoke.button;
 
-  it("cada rol ve Rutas viajeras una sola vez, justo después de Explorar, y el resto conserva su orden", async () => {
+  it("la cuenta sin rol ve Rutas viajeras una sola vez, justo después de Explorar; prestador y administrador no la ven (D-290)", async () => {
     await createAccount(owner, TEST_PRINCIPAL_ADMIN_ID, "Principal Ficticio");
-    const adminButtons = [es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, E, T.button, es.map.button, R];
+    const adminButtons = [es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, R];
     const cases: [number, string[]][] = [
       [PEOPLE.visitor, [E, T.button, es.map.button, es.menu.registerButton, R]],
-      [PEOPLE.provider, [es.menu.myListings, es.providerRequests.menuButton, E, T.button, es.map.button, R]],
+      [PEOPLE.provider, [es.menu.myListings, es.providerRequests.menuButton, R]],
       [PEOPLE.adminA, adminButtons],
       [TEST_PRINCIPAL_ADMIN_ID, adminButtons],
     ];
@@ -131,7 +131,8 @@ describe("criterio 1: botón en B02", () => {
       t.clear();
       await say(user, "/start");
       expect(t.messages().flatMap((m) => labels(m.payload)), String(user)).toEqual(expected);
-      expect(rowsOf().filter((row) => row.some((b) => b.text === T.button)), String(user)).toEqual([[{ text: T.button, callback_data: ROUTES }]]);
+      const routeRows = rowsOf().filter((row) => row.some((b) => b.text === T.button));
+      expect(routeRows, String(user)).toEqual(user === PEOPLE.visitor ? [[{ text: T.button, callback_data: ROUTES }]] : []);
     }
   });
 

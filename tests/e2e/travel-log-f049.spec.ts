@@ -244,6 +244,16 @@ test.describe("criterio 18: fallo al quitar", () => {
 
 test.describe("criterio 19: pestaña y regreso", () => {
   for (const [label, user] of [["visitante", PEOPLE.visitor], ["prestador", PEOPLE.provider], ["administrador", PEOPLE.admin]] as const) {
+    // D-290: prestador y administrador no tienen la pestaña Mi bitácora (opción de visitante).
+    if (user !== PEOPLE.visitor) {
+      test(`${label}: la barra inferior no tiene la pestaña Mi bitácora (D-290)`, async ({ page }) => {
+        await open(page, user, "/");
+        await expect(page.getByTestId("bottom-nav")).toBeVisible();
+        await expect(page.getByTestId("bottom-nav").getByRole("link", { name: "Mi bitácora" })).toHaveCount(0);
+        await expect(page.getByTestId("bottom-nav").locator("a[href='/bitacora']")).toHaveCount(0);
+      });
+      continue;
+    }
     test(`${label}: la pestaña Mi bitácora queda marcada y lleva a la lista`, async ({ page }) => {
       const id = await mark(user, await placeOf("Mirador ficticio"));
       const tab = page.getByTestId("bottom-nav").getByRole("link", { name: "Mi bitácora" });
@@ -282,7 +292,7 @@ const overflow = (page: Page) => page.evaluate(() => {
   const inner = [...document.querySelectorAll<HTMLElement>("main *")].filter((el) => el.getBoundingClientRect().right > root.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1);
   return { page: root.scrollWidth - root.clientWidth, inner: inner.length };
 });
-for (const [label, user, tabs] of [["visitante", PEOPLE.visitor, 4], ["prestador", PEOPLE.provider, 6], ["administrador", PEOPLE.admin, 6]] as const) {
+for (const [label, user, tabs] of [["visitante", PEOPLE.visitor, 4], ["prestador", PEOPLE.provider, 4], ["administrador", PEOPLE.admin, 4]] as const) {
   test(`criterio 21: a 320 x 568 como ${label} no hay desbordamiento horizontal`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     const municipality = await addMunicipality(owner, `M${long.slice(1)}`);

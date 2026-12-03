@@ -132,7 +132,7 @@ describe("con v4 publicada sobre un entorno v3", () => {
 
   const menus: [string, number, string[]][] = [
     ["visitante", VISITOR, [es.menu.registerButton, es.menu.exploreButton, es.selfRevoke.button]],
-    ["prestador aprobado", PROVIDER, [es.menu.myListings, es.providerRequests.menuButton, es.menu.exploreButton, es.selfRevoke.button]],
+    ["prestador aprobado", PROVIDER, [es.menu.myListings, es.providerRequests.menuButton, es.selfRevoke.button]],
     ["administrador", ADMIN, [es.admin.pendingButton, es.admin.authorizeButton, es.revoke.button, es.selfRevoke.button]],
   ];
   for (const [name, id, expected] of menus) {

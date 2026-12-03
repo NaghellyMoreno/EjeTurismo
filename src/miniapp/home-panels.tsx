@@ -185,7 +185,7 @@ function VisitorHome({ me }: { me: Me }) {
       <Link href="/mapa" className="primary map-link" data-testid="map-link">
         <MapIcon size={18} aria-hidden="true" /> {visitorHomeTexts.map}
       </Link>
-      {/* Prestador y administrador la tienen en la barra inferior (D-246, D-275). */}
+      {/* Solo el inicio del visitante sin rol; prestador y administrador no ven las opciones de visitante (D-290). */}
       <Link href="/bitacora" className="textlink">{shellTexts.nav.travelLog}</Link>
     </>
   );

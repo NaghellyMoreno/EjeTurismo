@@ -6,7 +6,6 @@ import { createAccount, createOldVersionAccount } from "../factories/accounts";
 import { snapshot } from "../factories/revocation";
 import { makeProvider } from "../factories/review";
 import { buttonsOf, createTestBot, type ApiCall } from "../helpers/bot";
-import { TEST_APP_BASE_URL } from "../helpers/config";
 import { NOTICE_VERSION, ownerPool, resetDb } from "../helpers/db";
 import { adminCallbacks } from "../helpers/provider-denial";
 import { seedRoleDenial } from "../helpers/role-denial";
@@ -80,7 +79,7 @@ describe("prestador (criterios 1 a 5 y 35)", () => {
     await addProvider(PROV);
     await t.send(start(PROV));
     expect(t.texts()).toEqual([WELCOME]);
-    expect(keyboardOf(t.messages()[0])).toEqual([{ text: es.menu.myListings, callback_data: "ml:l" }, { text: es.providerRequests.menuButton, callback_data: "rq:l:t1" }, { text: es.menu.exploreButton, callback_data: "exp:m" }, { text: es.travelRoutes.button, callback_data: "exp:vl:1" }, { text: es.map.button, web_app: { url: `${TEST_APP_BASE_URL}/mapa` } }, { text: "Revocar mi autorización", callback_data: SELF_REVOKE_ASK }]);
+    expect(keyboardOf(t.messages()[0])).toEqual([{ text: es.menu.myListings, callback_data: "ml:l" }, { text: es.providerRequests.menuButton, callback_data: "rq:l:t1" }, { text: "Revocar mi autorización", callback_data: SELF_REVOKE_ASK }]);
   });
 
   it("2 y 3: pedir muestra confirmProvider con dos botones sin cambios; cancelar reenvía el menú y conserva el permiso", async () => {
@@ -98,7 +97,7 @@ describe("prestador (criterios 1 a 5 y 35)", () => {
     t.clear();
     await t.send(press(PROV, SELF_REVOKE_CANCEL));
     expect(t.texts()).toEqual([es.selfRevoke.cancelled, WELCOME]);
-    expect(buttonsOf(t.messages()[1].payload)).toEqual([es.menu.myListings, es.providerRequests.menuButton, es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.selfRevoke.button]);
+    expect(buttonsOf(t.messages()[1].payload)).toEqual([es.menu.myListings, es.providerRequests.menuButton, es.selfRevoke.button]);
     expect(await state()).toEqual(before);
   });
 
@@ -149,7 +148,7 @@ describe("administrador que no es principal ni único (criterios 15 a 18)", () =
     await addAdmin(ADM_Y);
     await t.send(start(ADM_X));
     expect(t.texts()).toEqual([WELCOME]);
-    expect(buttonsOf(t.messages()[0].payload)).toEqual([es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, es.menu.exploreButton, es.travelRoutes.button, es.map.button, es.selfRevoke.button]);
+    expect(buttonsOf(t.messages()[0].payload)).toEqual([es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, es.selfRevoke.button]);
     const before = await state();
     t.clear();
     await t.send(press(ADM_X, SELF_REVOKE_ASK));

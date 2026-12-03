@@ -58,11 +58,15 @@ afterEach(() => {
 const E = () => es.menu.exploreButton;
 const R = () => es.travelRoutes.button;
 const S = () => es.selfRevoke.button;
-const admin = () => [es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, E(), R(), "Mapa", S()];
+const admin = () => [es.admin.pendingButton, es.menu.reviews, es.menu.history, es.admin.authorizeButton, es.revoke.button, S()];
+// Cuentas sin rol: ven las opciones de visitante, con Mapa.
 const MENUS: [string, number, () => string[]][] = [
   ["sin rol", PEOPLE.visitor, () => [E(), R(), "Mapa", es.menu.registerButton, S()]],
   ["rol de prestador revocado", PEOPLE.revokedProvider, () => [E(), R(), "Mapa", S()]],
-  ["prestador", PEOPLE.provider, () => [es.menu.myListings, es.providerRequests.menuButton, E(), R(), "Mapa", S()]],
+];
+// D-290: prestador y administrador no ven las opciones de visitante (Explorar, Rutas viajeras ni Mapa).
+const ROLE_MENUS: [string, number, () => string[]][] = [
+  ["prestador", PEOPLE.provider, () => [es.menu.myListings, es.providerRequests.menuButton, S()]],
   ["administrador", PEOPLE.admin, admin],
   ["administrador principal", TEST_PRINCIPAL_ADMIN_ID, admin],
 ];
@@ -76,6 +80,13 @@ describe("criterio 1: botón en B02", () => {
     const index = rowsOf().findIndex((r) => r[0].text === "Mapa");
     expect(rowsOf()[index - 1].map((b) => b.text)).toEqual([R()]);
     for (const button of rowsOf().flat().filter((b) => b.text !== "Mapa")) expect(button.callback_data, button.text).toBeTruthy();
+  });
+
+  it.each(ROLE_MENUS)("%s: B02 no tiene Mapa ni las demás opciones de visitante (D-290)", async (_label, userId, expected) => {
+    await say(userId);
+    expect(labels()).toEqual(expected());
+    for (const label of ["Mapa", E(), R()]) expect(labels()).not.toContain(label);
+    for (const button of rowsOf().flat()) expect(button.callback_data, button.text).toBeTruthy();
   });
 
   it("el menú de registro pendiente (B05) y el aviso (B01) no lo muestran", async () => {
@@ -113,6 +124,11 @@ describe("criterio 3: sin APP_BASE_URL", () => {
   it.each(MENUS)("%s: B02 no tiene el botón y conserva los demás", async (_label, userId, expected) => {
     await say(userId, noBase);
     expect(labels(noBase)).toEqual(expected().filter((l) => l !== "Mapa"));
+  });
+
+  it.each(ROLE_MENUS)("%s: B02 sigue sin el botón y conserva los demás (D-290)", async (_label, userId, expected) => {
+    await say(userId, noBase);
+    expect(labels(noBase)).toEqual(expected());
   });
 
   it("B15 no tiene el botón y conserva los demás", async () => {
